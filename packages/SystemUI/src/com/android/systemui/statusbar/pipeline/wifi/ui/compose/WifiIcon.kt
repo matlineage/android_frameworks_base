@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -119,11 +120,19 @@ private fun ContinuousWifiIcon(
             drawPath(path = path, color = inactiveColor)
             val fraction = (fineLevel / 255f).coerceIn(0f, 1f)
             if (fraction > 0f) {
-                drawContext.canvas.save()
-                val clipTop = bottom - (bottom - top) * fraction
-                drawContext.canvas.clipRect(left, clipTop, right, bottom)
-                drawPath(path = path, color = color)
-                drawContext.canvas.restore()
+                val dy = h * (1f - fraction)
+                val fillPath =
+                    Path().apply {
+                        moveTo(x(0f), y(0.27f) + dy)
+                        cubicTo(x(0.124f), y(0.10f) + dy, x(0.302f), y(0f) + dy, x(0.5f), y(0f) + dy)
+                        cubicTo(x(0.698f), y(0f) + dy, x(0.876f), y(0.10f) + dy, x(1f), y(0.27f) + dy)
+                        lineTo(right, bottom)
+                        lineTo(left, bottom)
+                        close()
+                    }
+                clipPath(fillPath) {
+                    drawPath(path = path, color = color)
+                }
             }
             if (showExclamation) {
                 drawWifiExclamation(color)

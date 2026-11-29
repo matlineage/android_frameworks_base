@@ -140,8 +140,19 @@ class ContinuousSignalDrawable(
                     canvas.drawRect(l, t, fillRight, bo, foregroundPaint)
                 }
                 Shape.WIFI -> {
-                    val fillTop = bo - (bo - t) * fraction
-                    canvas.drawRect(l, fillTop, r, bo, foregroundPaint)
+                    val wf = r - l
+                    val hf = bo - t
+                    val dy = hf * (1f - fraction)
+                    fun x(f: Float) = l + wf * f
+                    fun y(f: Float) = t + hf * f
+                    fillPath.reset()
+                    fillPath.moveTo(x(0f), y(0.27f) + dy)
+                    fillPath.cubicTo(x(0.124f), y(0.10f) + dy, x(0.302f), y(0f) + dy, x(0.5f), y(0f) + dy)
+                    fillPath.cubicTo(x(0.698f), y(0f) + dy, x(0.876f), y(0.10f) + dy, x(1f), y(0.27f) + dy)
+                    fillPath.lineTo(r, bo)
+                    fillPath.lineTo(l, bo)
+                    fillPath.close()
+                    canvas.drawPath(fillPath, foregroundPaint)
                 }
             }
             canvas.restore()
