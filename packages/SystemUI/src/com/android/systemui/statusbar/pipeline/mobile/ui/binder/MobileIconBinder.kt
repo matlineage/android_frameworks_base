@@ -18,6 +18,10 @@ package com.android.systemui.statusbar.pipeline.mobile.ui.binder
 
 import android.annotation.ColorInt
 import android.content.res.ColorStateList
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import android.view.View
 import android.view.View.GONE
 import android.view.View.VISIBLE
@@ -31,6 +35,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.settingslib.graph.SignalDrawable
+import com.android.systemui.statusbar.pipeline.shared.ui.drawable.ContinuousSignalDrawable
 import com.android.systemui.common.ui.binder.IconViewBinder
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.plugins.DarkIconDispatcher
@@ -45,12 +50,17 @@ import com.android.systemui.statusbar.pipeline.shared.ui.binder.ModernStatusBarV
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.ModernStatusBarViewVisibilityHelper
 import com.android.systemui.util.kotlin.pairwiseBy
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 data class MobileIconColors(@ColorInt val tint: Int, @ColorInt val contrast: Int)
 
 object MobileIconBinder {
+    private const val CONTINUOUS_SIGNAL_ICONS_KEY = "statusbar_continuous_signal_icons"
+
     /** Binds the view to the view-model, continuing to update the former based on the latter */
     @JvmStatic
     fun bind(
@@ -66,7 +76,8 @@ object MobileIconBinder {
         val networkTypeView = view.requireViewById<ImageView>(R.id.mobile_type)
         val networkTypeContainer = view.requireViewById<FrameLayout>(R.id.mobile_type_container)
         val iconView = view.requireViewById<ImageView>(R.id.mobile_signal)
-        val mobileDrawable = SignalDrawable(view.context)
+        val continuousDrawable = ContinuousSignalDrawable(view.context)
+        val signalDrawable = SignalDrawable(view.context)
         val roamingView = view.requireViewById<ImageView>(R.id.mobile_roaming)
         val roamingSpace = view.requireViewById<Space>(R.id.mobile_roaming_space)
         val endSideRoamingView = view.requireViewById<ImageView>(R.id.mobile_roaming_updated)
@@ -74,6 +85,22 @@ object MobileIconBinder {
 
         view.isVisible = viewModel.isVisible.value
         iconView.isVisible = true
+
+        fun isContinuousEnabled(): Boolean =
+            Settings.System.getInt(view.context.contentResolver, CONTINUOUS_SIGNAL_ICONS_KEY, 1) == 1
+        val continuousEnabledFlow = callbackFlow {
+            val resolver = view.context.contentResolver
+            val uri = Settings.System.getUriFor(CONTINUOUS_SIGNAL_ICONS_KEY)
+            val observer =
+                object : ContentObserver(Handler(Looper.getMainLooper())) {
+                    override fun onChange(selfChange: Boolean) {
+                        trySend(isContinuousEnabled())
+                    }
+                }
+            resolver.registerContentObserver(uri, false, observer)
+            trySend(isContinuousEnabled())
+            awaitClose { resolver.unregisterContentObserver(observer) }
+        }.distinctUntilChanged()
 
         // TODO(b/238425913): We should log this visibility state.
         @StatusBarIconView.VisibleState
@@ -131,12 +158,16 @@ object MobileIconBinder {
 
                     // Set the icon for the triangle
                     launch {
-                        viewModel.icon
-                            .pairwiseBy(initialValue = null) { oldIcon, newIcon ->
-                                // Make sure we requestLayout if the number of levels changes
+                        combine(viewModel.icon, continuousEnabledFlow) { icon, enabled ->
+                                icon to enabled
+                            }
+                            .pairwiseBy(initialValue = null) { old, newPair ->
+                                val oldIcon = old?.first
+                                val newIcon = newPair.first
                                 val shouldRequestLayout =
                                     when {
                                         oldIcon == null -> true
+                                        old?.second != newPair.second -> true
                                         oldIcon::class != newIcon::class &&
                                             (oldIcon is SignalIconModel.Satellite ||
                                                 newIcon is SignalIconModel.Satellite) -> true
@@ -146,27 +177,45 @@ object MobileIconBinder {
                                         }
                                         else -> false
                                     }
-                                Pair(shouldRequestLayout, newIcon)
+                                Triple(shouldRequestLayout, newIcon, newPair.second)
                             }
-                            .collect { (shouldRequestLayout, newIcon) ->
+                            .collect { (shouldRequestLayout, newIcon, useContinuous) ->
                                 if (newIcon is SignalIconModel.CellularTypeIconModel) {
-                                    val packedSignalDrawableState = newIcon.toSignalDrawableState()
-                                    viewModel.verboseLogger
-                                        ?.logBinderReceivedSignalCellularTypeIcon(
+                                    if (useContinuous) {
+                                        val carrierChange =
+                                            (newIcon as?
+                                                    SignalIconModel.CellularTypeIconModel.Cellular)
+                                                ?.carrierNetworkChange == true
+                                        iconView.scaleType = ImageView.ScaleType.FIT_XY
+                                        if (iconView.drawable !== continuousDrawable) {
+                                            iconView.setImageDrawable(continuousDrawable)
+                                        }
+                                        continuousDrawable.setSignalState(
+                                            newIcon.fineLevel,
+                                            newIcon.showExclamationMark,
+                                            carrierChange,
+                                        )
+                                    } else {
+                                        val packed = newIcon.toSignalDrawableState()
+                                        viewModel.verboseLogger
+                                            ?.logBinderReceivedSignalCellularTypeIcon(
+                                                parentView = view,
+                                                subId = viewModel.subscriptionId,
+                                                icon = newIcon,
+                                                packedSignalDrawableState = packed,
+                                                shouldRequestLayout = shouldRequestLayout,
+                                            )
+                                        iconView.scaleType = ImageView.ScaleType.FIT_CENTER
+                                        iconView.setImageDrawable(signalDrawable)
+                                        signalDrawable.level = packed
+                                        viewModel.verboseLogger?.logBinderSignalIconResult(
                                             parentView = view,
                                             subId = viewModel.subscriptionId,
-                                            icon = newIcon,
-                                            packedSignalDrawableState = packedSignalDrawableState,
-                                            shouldRequestLayout = shouldRequestLayout,
+                                            unpackedLevel = signalDrawable.unpackLevel(),
                                         )
-                                    iconView.setImageDrawable(mobileDrawable)
-                                    mobileDrawable.level = packedSignalDrawableState
-                                    viewModel.verboseLogger?.logBinderSignalIconResult(
-                                        parentView = view,
-                                        subId = viewModel.subscriptionId,
-                                        unpackedLevel = mobileDrawable.unpackLevel(),
-                                    )
+                                    }
                                 } else if (newIcon is SignalIconModel.Satellite) {
+                                    iconView.scaleType = ImageView.ScaleType.FIT_CENTER
                                     viewModel.verboseLogger?.logBinderReceivedSignalSatelliteIcon(
                                         parentView = view,
                                         subId = viewModel.subscriptionId,

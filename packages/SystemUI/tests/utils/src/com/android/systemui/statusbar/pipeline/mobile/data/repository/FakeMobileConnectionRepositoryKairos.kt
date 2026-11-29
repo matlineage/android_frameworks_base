@@ -42,6 +42,9 @@ class FakeMobileConnectionRepositoryKairos(
     override val cdmaLevel = MutableState(0)
     override val primaryLevel = MutableState(0)
     override val satelliteLevel = MutableState(0)
+    override val primaryFineLevel = MutableState(0)
+    override val cdmaFineLevel = MutableState(0)
+    override val satelliteFineLevel = MutableState(0)
     override val dataConnectionState = MutableState(DataConnectionState.Disconnected)
     override val dataActivityDirection =
         MutableState(DataActivityModel(hasActivityIn = false, hasActivityOut = false))

@@ -224,6 +224,36 @@ class FullMobileConnectionRepository(
             )
             .stateIn(scope, SharingStarted.WhileSubscribed(), activeRepo.value.satelliteLevel.value)
 
+    override val primaryFineLevel: StateFlow<Int> =
+        activeRepo
+            .flatMapLatest { it.primaryFineLevel }
+            .logDiffsForTable(
+                tableLogBuffer,
+                columnName = "primaryFineLevel",
+                initialValue = activeRepo.value.primaryFineLevel.value,
+            )
+            .stateIn(scope, SharingStarted.WhileSubscribed(), activeRepo.value.primaryFineLevel.value)
+
+    override val cdmaFineLevel: StateFlow<Int> =
+        activeRepo
+            .flatMapLatest { it.cdmaFineLevel }
+            .logDiffsForTable(
+                tableLogBuffer,
+                columnName = "cdmaFineLevel",
+                initialValue = activeRepo.value.cdmaFineLevel.value,
+            )
+            .stateIn(scope, SharingStarted.WhileSubscribed(), activeRepo.value.cdmaFineLevel.value)
+
+    override val satelliteFineLevel: StateFlow<Int> =
+        activeRepo
+            .flatMapLatest { it.satelliteFineLevel }
+            .logDiffsForTable(
+                tableLogBuffer,
+                columnName = "satelliteFineLevel",
+                initialValue = activeRepo.value.satelliteFineLevel.value,
+            )
+            .stateIn(scope, SharingStarted.WhileSubscribed(), activeRepo.value.satelliteFineLevel.value)
+
     override val dataConnectionState =
         activeRepo
             .flatMapLatest { it.dataConnectionState }

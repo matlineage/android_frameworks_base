@@ -17,7 +17,11 @@
 package com.android.systemui.statusbar.pipeline.mobile.ui.binder
 
 import android.content.res.ColorStateList
+import android.database.ContentObserver
 import android.graphics.Color
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -25,6 +29,7 @@ import android.widget.ImageView
 import android.widget.Space
 import androidx.core.view.isVisible
 import com.android.settingslib.graph.SignalDrawable
+import com.android.systemui.statusbar.pipeline.shared.ui.drawable.ContinuousSignalDrawable
 import com.android.systemui.common.ui.binder.IconViewBinder
 import com.android.systemui.kairos.BuildScope
 import com.android.systemui.kairos.BuildSpec
@@ -50,6 +55,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 
 object MobileIconBinderKairos {
+    private const val CONTINUOUS_SIGNAL_ICONS_KEY = "statusbar_continuous_signal_icons"
 
     fun bind(
         subId: Int,
@@ -62,7 +68,8 @@ object MobileIconBinderKairos {
         kairosNetwork: KairosNetwork,
     ): Pair<ModernStatusBarViewBinding, Job> {
         val binding = ModernStatusBarViewBindingKairosImpl(subId, initialVisibilityState)
-        val mobileDrawable = SignalDrawable(view.context)
+        val continuousDrawable = ContinuousSignalDrawable(view.context)
+        val signalDrawable = SignalDrawable(view.context)
         return binding to
             scope.launch {
                 kairosNetwork.activateSpec(
@@ -70,7 +77,8 @@ object MobileIconBinderKairos {
                 ) {
                     bind(
                         view = view,
-                        mobileDrawable = mobileDrawable,
+                        continuousDrawable = continuousDrawable,
+                        signalDrawable = signalDrawable,
                         viewModel = viewModel.applySpec(),
                         logger = logger,
                         binding = binding,
@@ -124,11 +132,18 @@ object MobileIconBinderKairos {
 
     private fun BuildScope.bind(
         view: ViewGroup,
-        mobileDrawable: SignalDrawable,
+        continuousDrawable: ContinuousSignalDrawable,
+        signalDrawable: SignalDrawable,
         viewModel: LocationBasedMobileViewModelKairos,
         logger: MobileViewLogger,
         binding: ModernStatusBarViewBindingKairosImpl,
     ) {
+        fun isContinuousEnabled(): Boolean =
+            Settings.System.getInt(
+                view.context.contentResolver,
+                CONTINUOUS_SIGNAL_ICONS_KEY,
+                1,
+            ) == 1
         viewModel.isVisible.observe(
             name = nameTag("MobileIconBinderKairos.bindingShouldIconBeVisible")
         ) {
@@ -216,22 +231,39 @@ object MobileIconBinderKairos {
                         else -> false
                     }
                 if (newIcon is SignalIconModel.CellularTypeIconModel) {
-                    val packedSignalDrawableState = newIcon.toSignalDrawableState()
-                    viewModel.verboseLogger?.logBinderReceivedSignalCellularTypeIcon(
-                        parentView = view,
-                        subId = viewModel.subscriptionId,
-                        icon = newIcon,
-                        packedSignalDrawableState = packedSignalDrawableState,
-                        shouldRequestLayout = shouldRequestLayout,
-                    )
-                    iconView.setImageDrawable(mobileDrawable)
-                    mobileDrawable.level = packedSignalDrawableState
-                    viewModel.verboseLogger?.logBinderSignalIconResult(
-                        parentView = view,
-                        subId = viewModel.subscriptionId,
-                        unpackedLevel = mobileDrawable.unpackLevel(),
-                    )
+                    if (isContinuousEnabled()) {
+                        val carrierChange =
+                            (newIcon as? SignalIconModel.CellularTypeIconModel.Cellular)
+                                ?.carrierNetworkChange == true
+                        iconView.scaleType = ImageView.ScaleType.FIT_XY
+                        if (iconView.drawable !== continuousDrawable) {
+                            iconView.setImageDrawable(continuousDrawable)
+                        }
+                        continuousDrawable.setSignalState(
+                            newIcon.fineLevel,
+                            newIcon.showExclamationMark,
+                            carrierChange,
+                        )
+                    } else {
+                        val packed = newIcon.toSignalDrawableState()
+                        viewModel.verboseLogger?.logBinderReceivedSignalCellularTypeIcon(
+                            parentView = view,
+                            subId = viewModel.subscriptionId,
+                            icon = newIcon,
+                            packedSignalDrawableState = packed,
+                            shouldRequestLayout = shouldRequestLayout,
+                        )
+                        iconView.scaleType = ImageView.ScaleType.FIT_CENTER
+                        iconView.setImageDrawable(signalDrawable)
+                        signalDrawable.level = packed
+                        viewModel.verboseLogger?.logBinderSignalIconResult(
+                            parentView = view,
+                            subId = viewModel.subscriptionId,
+                            unpackedLevel = signalDrawable.unpackLevel(),
+                        )
+                    }
                 } else if (newIcon is SignalIconModel.Satellite) {
+                    iconView.scaleType = ImageView.ScaleType.FIT_CENTER
                     viewModel.verboseLogger?.logBinderReceivedSignalSatelliteIcon(
                         parentView = view,
                         subId = viewModel.subscriptionId,

@@ -399,6 +399,7 @@ constructor(
             // WifiManager APIs to calculate the signal level start from 0, so
             // maxSignalLevel + 1 represents the total level buckets count.
             numberOfLevels = wifiManager.maxSignalLevel + 1,
+            fineLevel = wifiFineLevel(this.level),
         )
     }
 
@@ -415,7 +416,19 @@ constructor(
             level = this.level,
             ssid = this.title,
             hotspotDeviceType = hotspotDeviceType,
+            fineLevel = wifiFineLevel(this.level),
         )
+    }
+
+    private fun wifiFineLevel(fallbackLevel: Int): Int {
+        val rssi = wifiManager.connectionInfo?.rssi ?: return levelToFineLevel(fallbackLevel)
+        if (rssi <= INVALID_RSSI) return levelToFineLevel(fallbackLevel)
+        return WifiManager.calculateSignalLevel(rssi, MAX_FINE_LEVEL + 1).coerceIn(0, MAX_FINE_LEVEL)
+    }
+
+    private fun levelToFineLevel(level: Int): Int {
+        if (level <= 0) return 0
+        return (level * 255 / WifiEntry.WIFI_LEVEL_MAX).coerceIn(0, MAX_FINE_LEVEL)
     }
 
     override val isWifiDefault: StateFlow<Boolean> =
@@ -606,6 +619,8 @@ constructor(
         val ACTIVITY_DEFAULT = DataActivityModel(hasActivityIn = false, hasActivityOut = false)
 
         private const val TAG = "WifiTrackerLibInputLog"
+        private const val MAX_FINE_LEVEL = 255
+        private const val INVALID_RSSI = -127
 
         @VisibleForTesting const val WIFI_TOGGLE_OPTIMISTIC_PAUSE_TIMEOUT_MS = 10_000L
         @VisibleForTesting const val WIFI_TOGGLE_OPTIMISTIC_SCANNING_TIMEOUT_MS = 10_000L

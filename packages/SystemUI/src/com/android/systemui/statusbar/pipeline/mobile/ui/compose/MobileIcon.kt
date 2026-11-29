@@ -27,7 +27,16 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.LocalContentColor
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -140,9 +149,110 @@ private fun MobileIcon(state: MobileIconState, iconModel: SignalIconModel.Cellul
     }
 }
 
+@Composable
+private fun rememberContinuousSignalIconsEnabled(): Boolean {
+    val context = LocalContext.current
+    var enabled by remember {
+        mutableStateOf(
+            Settings.System.getInt(
+                context.contentResolver,
+                "statusbar_continuous_signal_icons",
+                1,
+            ) == 1
+        )
+    }
+    DisposableEffect(context) {
+        val resolver = context.contentResolver
+        val uri = Settings.System.getUriFor("statusbar_continuous_signal_icons")
+        val observer =
+            object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    enabled =
+                        Settings.System.getInt(
+                            resolver,
+                            "statusbar_continuous_signal_icons",
+                            1,
+                        ) == 1
+                }
+            }
+        resolver.registerContentObserver(uri, false, observer)
+        onDispose { resolver.unregisterContentObserver(observer) }
+    }
+    return enabled
+}
+
 /** Composable for rendering the mobile signal strength */
 @Composable
 private fun MobileSignalIcon(
+    viewModel: SignalIconModel.CellularTypeIconModel,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val continuousEnabled = rememberContinuousSignalIconsEnabled()
+    if (continuousEnabled) {
+        ContinuousMobileSignalIcon(viewModel, color, modifier)
+    } else {
+        OriginalMobileSignalIcon(viewModel, color, modifier)
+    }
+}
+
+@Composable
+private fun ContinuousMobileSignalIcon(
+    viewModel: SignalIconModel.CellularTypeIconModel,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val height = with(LocalDensity.current) { MobileIconDimensions.IconHeightSp.toDp() }
+    val numberOfBars = viewModel.numberOfLevels - 1
+    val dimensions =
+        if (numberOfBars == 5) mobileSignalFiveBarsDimensions else mobileSignalFourBarsDimensions
+    val width = with(LocalDensity.current) { dimensions.totalWidth.toDp() }
+    val carrierChange =
+        (viewModel as? SignalIconModel.CellularTypeIconModel.Cellular)?.carrierNetworkChange == true
+
+    Canvas(
+        modifier.width(width).height(height).graphicsLayer {
+            compositingStrategy = CompositingStrategy.Offscreen
+        }
+    ) {
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        scale(if (rtl) -1f else 1f, 1f) {
+            val left = 0f
+            val right = size.width
+            val top = 0f
+            val bottom = size.height
+            val inactiveColor = color.copy(alpha = .3f)
+
+            val path =
+                androidx.compose.ui.graphics.Path().apply {
+                    moveTo(left, bottom)
+                    lineTo(right, bottom)
+                    lineTo(right, top)
+                    close()
+                }
+            drawPath(path = path, color = inactiveColor)
+
+            val fraction = (viewModel.fineLevel / 255f).coerceIn(0f, 1f)
+            if (!carrierChange && fraction > 0f) {
+                drawContext.canvas.save()
+                val clipRight = left + (right - left) * fraction
+                drawContext.canvas.clipRect(left, top, clipRight, bottom)
+                drawPath(path = path, color = color)
+                drawContext.canvas.restore()
+            }
+
+            if (carrierChange) {
+                drawCarrierChangeDots(color)
+            } else if (viewModel.showExclamationMark) {
+                drawSignalExclamationOnTop(color)
+            }
+        }
+    }
+}
+
+/** Original mobile signal strength bars (used when continuous icons are disabled). */
+@Composable
+private fun OriginalMobileSignalIcon(
     viewModel: SignalIconModel.CellularTypeIconModel,
     color: Color,
     modifier: Modifier = Modifier,
@@ -208,6 +318,23 @@ private fun DrawScope.drawMobileSignalBar(
     )
 }
 
+private fun DrawScope.drawCarrierChangeDots(color: Color) {
+    val dot = size.width * 0.08f
+    val gap = dot * 0.6f
+    val y = size.height - dot * 1.2f
+    var x = size.width - dot * 1.2f
+    for (i in 0 until 3) {
+        drawRect(
+            color = Color.Transparent,
+            topLeft = Offset(x - gap / 2, y - gap / 2),
+            size = Size(dot + gap, dot + gap),
+            blendMode = BlendMode.SrcIn,
+        )
+        drawRect(color = color, topLeft = Offset(x, y), size = Size(dot, dot))
+        x -= dot + gap
+    }
+}
+
 private fun DrawScope.drawSignalExclamationCutout(color: Color) {
     // Exclamation mark dimensions
     val exclamationDiameterPx = MobileSignalDimensions.ExclamationDiameterSp.toPx()
@@ -243,6 +370,38 @@ private fun DrawScope.drawSignalExclamationCutout(color: Color) {
     )
 
     // Bottom circle for the exclamation mark
+    drawCircle(color = color, center = exclamationDotCenter, radius = exclamationRadiusPx)
+}
+
+private fun DrawScope.drawSignalExclamationOnTop(color: Color) {
+    val exclamationDiameterPx = MobileSignalDimensions.ExclamationDiameterSp.toPx()
+    val exclamationRadiusPx = exclamationDiameterPx / 2
+    val exclamationHeightPx = MobileSignalDimensions.ExclamationHeightSp.toPx()
+    val exclamationVerticalSpacingPx = MobileSignalDimensions.ExclamationVerticalSpacing.toPx()
+    val exclamationTotalHeight =
+        exclamationHeightPx + exclamationVerticalSpacingPx + exclamationDiameterPx
+    val exclamationHorizontalOffsetPx = MobileSignalDimensions.ExclamationHorizontalOffset.toPx()
+
+    val exclamationDotCenter =
+        Offset(size.width - exclamationHorizontalOffsetPx, size.height - exclamationRadiusPx)
+    val exclamationMarkTopLeft =
+        Offset(exclamationDotCenter.x - exclamationRadiusPx, size.height - exclamationTotalHeight)
+    val exclamationCornerRadius = CornerRadius(exclamationRadiusPx)
+    val cutoutCenter = Offset(exclamationDotCenter.x, size.height - (exclamationTotalHeight / 2))
+
+    drawCircle(
+        color = Color.Transparent,
+        radius = MobileSignalDimensions.ExclamationCutoutRadiusSp.toPx(),
+        center = cutoutCenter,
+        blendMode = BlendMode.SrcIn,
+    )
+
+    drawRoundRect(
+        color = color,
+        topLeft = exclamationMarkTopLeft,
+        size = Size(exclamationDiameterPx, exclamationHeightPx),
+        cornerRadius = exclamationCornerRadius,
+    )
     drawCircle(color = color, center = exclamationDotCenter, radius = exclamationRadiusPx)
 }
 

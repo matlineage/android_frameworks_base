@@ -268,6 +268,20 @@ class MobileIconInteractorKairosImpl(
             }
         }
 
+    private val fineLevel: State<Int> =
+        combine(
+            connectionRepository.isGsm,
+            connectionRepository.primaryFineLevel,
+            connectionRepository.cdmaFineLevel,
+            alwaysUseCdmaLevel,
+        ) { isGsm, primaryFineLevel, cdmaFineLevel, alwaysUseCdmaLevel ->
+            when {
+                isGsm -> primaryFineLevel
+                alwaysUseCdmaLevel -> cdmaFineLevel
+                else -> primaryFineLevel
+            }
+        }
+
     private val numberOfLevels: State<Int>
         get() = connectionRepository.numberOfLevels
 
@@ -322,6 +336,11 @@ class MobileIconInteractorKairosImpl(
             }
         }
 
+    private val cellularShownFineLevel: State<Int> =
+        combine(fineLevel, isInService) { fineLevel, isInService ->
+            if (isInService) fineLevel else 0
+        }
+
     private val satelliteShownLevelV2: State<Int> =
         combine(
             connectionRepository.satelliteLevel,
@@ -335,23 +354,35 @@ class MobileIconInteractorKairosImpl(
             }
         }
 
+    private val satelliteShownFineLevelV2: State<Int> =
+        combine(connectionRepository.satelliteFineLevel, isInService) { fineLevel, inService ->
+            if (inService) fineLevel else 0
+        }
+
     // Satellite level is unaffected by the inflateSignalStrength property
     // See b/346904529 for details
     private val satelliteShownLevel: State<Int> = connectionRepository.satelliteLevel
 
     private val cellularIcon: State<SignalIconModel.CellularTypeIconModel.Cellular> =
         combine(
-            cellularShownLevel,
-            numberOfLevels,
-            showExclamationMarkForCellular,
-            carrierNetworkChangeActive,
-        ) { cellularShownLevel, numberOfLevels, showExclamationMark, carrierNetworkChange ->
-            SignalIconModel.CellularTypeIconModel.Cellular(
+            combine(
                 cellularShownLevel,
+                cellularShownFineLevel,
                 numberOfLevels,
-                showExclamationMark,
-                carrierNetworkChange,
-            )
+                showExclamationMarkForCellular,
+            ) { shownLevel, shownFineLevel, numberOfLevels, showExclamationMark ->
+                SignalIconModel.CellularTypeIconModel.Cellular(
+                    shownLevel,
+                    numberOfLevels,
+                    showExclamationMark,
+                    false,
+                    shownFineLevel,
+                )
+            },
+            carrierNetworkChangeActive,
+        ) { icon, carrierNetworkChange ->
+            if (icon.carrierNetworkChange == carrierNetworkChange) icon
+            else icon.copy(carrierNetworkChange = carrierNetworkChange)
         }
 
     private val satelliteIcon: State<SignalIconModel.Satellite> =
@@ -365,14 +396,17 @@ class MobileIconInteractorKairosImpl(
         }
 
     private val satelliteIconV2: State<SignalIconModel.CellularTypeIconModel.SatelliteV2> =
-        combine(satelliteShownLevelV2, numberOfLevels, showExclamationMarkForSatellite) {
-            shownLevel,
+        combine(
+            satelliteShownLevelV2,
+            satelliteShownFineLevelV2,
             numberOfLevels,
-            showExclamationMark ->
+            showExclamationMarkForSatellite,
+        ) { shownLevel, shownFineLevel, numberOfLevels, showExclamationMark ->
             SignalIconModel.CellularTypeIconModel.SatelliteV2(
                 shownLevel,
                 numberOfLevels,
                 showExclamationMark,
+                shownFineLevel,
             )
         }
 

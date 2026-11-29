@@ -24,6 +24,8 @@ import com.android.systemui.statusbar.pipeline.mobile.data.repository.MobileConn
 
 sealed interface SignalIconModel : Diffable<SignalIconModel> {
     val level: Int
+    val fineLevel: Int
+        get() = 0
 
     override fun logDiffs(prevVal: SignalIconModel, row: TableRowLogger) {
         logPartial(prevVal, row)
@@ -48,6 +50,7 @@ sealed interface SignalIconModel : Diffable<SignalIconModel> {
             override val numberOfLevels: Int,
             override val showExclamationMark: Boolean,
             val carrierNetworkChange: Boolean,
+            override val fineLevel: Int = 0,
         ) : CellularTypeIconModel {
             override fun logPartial(prevVal: SignalIconModel, row: TableRowLogger) {
                 if (prevVal !is Cellular) {
@@ -55,6 +58,9 @@ sealed interface SignalIconModel : Diffable<SignalIconModel> {
                 } else {
                     if (prevVal.level != level) {
                         row.logChange(COL_LEVEL, level)
+                    }
+                    if (prevVal.fineLevel != fineLevel) {
+                        row.logChange(COL_FINE_LEVEL, fineLevel)
                     }
                     if (prevVal.numberOfLevels != numberOfLevels) {
                         row.logChange(COL_NUM_LEVELS, numberOfLevels)
@@ -71,6 +77,7 @@ sealed interface SignalIconModel : Diffable<SignalIconModel> {
             override fun logFully(row: TableRowLogger) {
                 row.logChange(COL_TYPE, "c")
                 row.logChange(COL_LEVEL, level)
+                row.logChange(COL_FINE_LEVEL, fineLevel)
                 row.logChange(COL_NUM_LEVELS, numberOfLevels)
                 row.logChange(COL_SHOW_EXCLAMATION, showExclamationMark)
                 row.logChange(COL_CARRIER_NETWORK_CHANGE, carrierNetworkChange)
@@ -90,6 +97,7 @@ sealed interface SignalIconModel : Diffable<SignalIconModel> {
             override val level: Int,
             override val numberOfLevels: Int,
             override val showExclamationMark: Boolean,
+            override val fineLevel: Int = 0,
         ) : CellularTypeIconModel {
             override fun logPartial(prevVal: SignalIconModel, row: TableRowLogger) {
                 if (prevVal !is SatelliteV2) {
@@ -97,6 +105,9 @@ sealed interface SignalIconModel : Diffable<SignalIconModel> {
                 } else {
                     if (prevVal.level != level) {
                         row.logChange(COL_LEVEL, level)
+                    }
+                    if (prevVal.fineLevel != fineLevel) {
+                        row.logChange(COL_FINE_LEVEL, fineLevel)
                     }
                     if (prevVal.numberOfLevels != numberOfLevels) {
                         row.logChange(COL_NUM_LEVELS, numberOfLevels)
@@ -110,6 +121,7 @@ sealed interface SignalIconModel : Diffable<SignalIconModel> {
             override fun logFully(row: TableRowLogger) {
                 row.logChange(COL_TYPE, "s")
                 row.logChange(COL_LEVEL, level)
+                row.logChange(COL_FINE_LEVEL, fineLevel)
                 row.logChange(COL_NUM_LEVELS, numberOfLevels)
                 row.logChange(COL_SHOW_EXCLAMATION, showExclamationMark)
             }
@@ -124,12 +136,17 @@ sealed interface SignalIconModel : Diffable<SignalIconModel> {
      * For non-terrestrial networks, we can use a resource-backed icon instead of the
      * [SignalDrawable]-backed version above
      */
-    data class Satellite(override val level: Int, val icon: Icon.Resource) : SignalIconModel {
+    data class Satellite(
+        override val level: Int,
+        val icon: Icon.Resource,
+        override val fineLevel: Int = 0,
+    ) : SignalIconModel {
         override fun logPartial(prevVal: SignalIconModel, row: TableRowLogger) {
             if (prevVal !is Satellite) {
                 logFull(row)
             } else {
                 if (prevVal.level != level) row.logChange(COL_LEVEL, level)
+                if (prevVal.fineLevel != fineLevel) row.logChange(COL_FINE_LEVEL, fineLevel)
             }
         }
 
@@ -138,6 +155,7 @@ sealed interface SignalIconModel : Diffable<SignalIconModel> {
             row.logChange(COL_NUM_LEVELS, "3")
             row.logChange(COL_TYPE, "s")
             row.logChange(COL_LEVEL, level)
+            row.logChange(COL_FINE_LEVEL, fineLevel)
         }
     }
 
@@ -150,6 +168,7 @@ sealed interface SignalIconModel : Diffable<SignalIconModel> {
                 carrierNetworkChange = false,
             )
         private const val COL_LEVEL = "level"
+        private const val COL_FINE_LEVEL = "fineLevel"
         private const val COL_NUM_LEVELS = "numLevels"
         private const val COL_SHOW_EXCLAMATION = "showExclamation"
         private const val COL_CARRIER_NETWORK_CHANGE = "carrierNetworkChange"

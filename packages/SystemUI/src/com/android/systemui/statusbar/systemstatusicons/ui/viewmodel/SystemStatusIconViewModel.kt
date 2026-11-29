@@ -45,6 +45,12 @@ sealed interface SystemStatusIconViewModel {
          * a hydrated value.
          */
         val icon: Icon?
+        /** Fine-grained signal level (0-255) for continuous rendering, or null for resource icons. */
+        val fineLevel: Int?
+            get() = null
+        /** Whether to show an exclamation mark for continuous rendering. */
+        val showExclamation: Boolean
+            get() = false
         /** True if we should always reserve space for the activity in/out indicators. */
         val isActivityContainerVisible: Boolean
         /** True if the activity in arrow should be visible. */

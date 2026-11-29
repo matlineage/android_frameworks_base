@@ -17,6 +17,10 @@
 package com.android.systemui.statusbar.pipeline.wifi.ui.binder
 
 import android.content.res.ColorStateList
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -31,11 +35,15 @@ import com.android.systemui.statusbar.StatusBarIconView
 import com.android.systemui.statusbar.StatusBarIconView.STATE_HIDDEN
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.ModernStatusBarViewBinding
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.ModernStatusBarViewVisibilityHelper
+import com.android.systemui.statusbar.pipeline.shared.ui.drawable.ContinuousSignalDrawable
 import com.android.systemui.statusbar.pipeline.wifi.ui.model.WifiIcon
 import com.android.systemui.statusbar.pipeline.wifi.ui.viewmodel.LocationBasedWifiViewModel
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
@@ -48,6 +56,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 @OptIn(InternalCoroutinesApi::class)
 @Suppress("EXPERIMENTAL_IS_NOT_ENABLED")
 object WifiViewBinder {
+    private const val CONTINUOUS_SIGNAL_ICONS_KEY = "statusbar_continuous_signal_icons"
 
     /** Binds the view to the view-model, continuing to update the former based on the latter. */
     @JvmStatic
@@ -58,9 +67,27 @@ object WifiViewBinder {
         val activityInView = view.requireViewById<ImageView>(R.id.wifi_in)
         val activityOutView = view.requireViewById<ImageView>(R.id.wifi_out)
         val activityContainerView = view.requireViewById<View>(R.id.inout_container)
+        val continuousDrawable =
+            ContinuousSignalDrawable(view.context, ContinuousSignalDrawable.Shape.WIFI)
 
         view.isVisible = true
         iconView.isVisible = true
+
+        fun isContinuousEnabled(): Boolean =
+            Settings.System.getInt(view.context.contentResolver, CONTINUOUS_SIGNAL_ICONS_KEY, 1) == 1
+        val continuousEnabledFlow = callbackFlow {
+            val resolver = view.context.contentResolver
+            val uri = Settings.System.getUriFor(CONTINUOUS_SIGNAL_ICONS_KEY)
+            val observer =
+                object : ContentObserver(Handler(Looper.getMainLooper())) {
+                    override fun onChange(selfChange: Boolean) {
+                        trySend(isContinuousEnabled())
+                    }
+                }
+            resolver.registerContentObserver(uri, false, observer)
+            trySend(isContinuousEnabled())
+            awaitClose { resolver.unregisterContentObserver(observer) }
+        }.distinctUntilChanged()
 
         // TODO(b/238425913): We should log this visibility state.
         @StatusBarIconView.VisibleState
@@ -93,12 +120,29 @@ object WifiViewBinder {
                 }
 
                 launch {
-                    viewModel.wifiIcon.collect { wifiIcon ->
-                        view.isVisible = wifiIcon is WifiIcon.Visible
-                        if (wifiIcon is WifiIcon.Visible) {
-                            IconViewBinder.bind(wifiIcon.icon, iconView)
+                    combine(viewModel.wifiIcon, continuousEnabledFlow) { icon, enabled ->
+                            icon to enabled
                         }
-                    }
+                        .collect { (wifiIcon, useContinuous) ->
+                            view.isVisible = wifiIcon is WifiIcon.Visible
+                            if (wifiIcon is WifiIcon.Visible) {
+                                val fineLevel = wifiIcon.fineLevel
+                                if (useContinuous && fineLevel != null) {
+                                    iconView.adjustViewBounds = true
+                                    iconView.scaleType = ImageView.ScaleType.FIT_XY
+                                    iconView.setImageDrawable(continuousDrawable)
+                                    continuousDrawable.setSignalState(
+                                        fineLevel,
+                                        wifiIcon.showExclamation,
+                                        /* carrierChange = */ false,
+                                    )
+                                } else {
+                                    iconView.adjustViewBounds = true
+                                    iconView.scaleType = ImageView.ScaleType.FIT_CENTER
+                                    IconViewBinder.bind(wifiIcon.icon, iconView)
+                                }
+                            }
+                        }
                 }
 
                 launch {

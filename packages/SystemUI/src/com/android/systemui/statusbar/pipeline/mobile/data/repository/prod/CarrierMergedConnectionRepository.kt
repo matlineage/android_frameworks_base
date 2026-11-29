@@ -143,6 +143,16 @@ class CarrierMergedConnectionRepository(
             .map { it?.level ?: SIGNAL_STRENGTH_NONE_OR_UNKNOWN }
             .stateIn(scope, SharingStarted.WhileSubscribed(), SIGNAL_STRENGTH_NONE_OR_UNKNOWN)
 
+    override val primaryFineLevel: StateFlow<Int> =
+        network
+            .map { it?.fineLevel ?: 0 }
+            .stateIn(scope, SharingStarted.WhileSubscribed(), 0)
+
+    override val cdmaFineLevel: StateFlow<Int> =
+        network
+            .map { it?.fineLevel ?: 0 }
+            .stateIn(scope, SharingStarted.WhileSubscribed(), 0)
+
     override val dataActivityDirection = wifiRepository.wifiActivity
 
     override val resolvedNetworkType =
@@ -181,6 +191,7 @@ class CarrierMergedConnectionRepository(
     override val isGsm = MutableStateFlow(false).asStateFlow()
     override val carrierNetworkChangeActive = MutableStateFlow(false).asStateFlow()
     override val satelliteLevel = MutableStateFlow(0)
+    override val satelliteFineLevel: StateFlow<Int> = MutableStateFlow(0).asStateFlow()
 
     /**
      * Carrier merged connections happen over wifi but are displayed as a mobile triangle. Because

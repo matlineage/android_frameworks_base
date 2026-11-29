@@ -146,6 +146,8 @@ sealed class WifiNetworkModel : Diffable<WifiNetworkModel> {
 
         /** The maximum possible level. */
         val numberOfLevels: Int,
+        /** Fine-grained signal level (0-255) for continuous rendering. */
+        val fineLevel: Int = levelToFineLevel(level),
     ) : WifiNetworkModel() {
         companion object {
             /**
@@ -156,6 +158,7 @@ sealed class WifiNetworkModel : Diffable<WifiNetworkModel> {
                 subscriptionId: Int,
                 level: Int,
                 numberOfLevels: Int = MobileConnectionRepository.DEFAULT_NUM_LEVELS,
+                fineLevel: Int = levelToFineLevel(level),
             ): WifiNetworkModel {
                 if (!subscriptionId.isSubscriptionIdValid()) {
                     return Invalid(INVALID_SUB_ID_ERROR_STRING)
@@ -163,7 +166,7 @@ sealed class WifiNetworkModel : Diffable<WifiNetworkModel> {
                 if (!level.isLevelValid(numberOfLevels)) {
                     return Invalid(getInvalidLevelErrorString(level, numberOfLevels))
                 }
-                return CarrierMerged(subscriptionId, level, numberOfLevels)
+                return CarrierMerged(subscriptionId, level, numberOfLevels, fineLevel.coerceIn(0, 255))
             }
 
             private fun Int.isLevelValid(maxLevel: Int): Boolean {
@@ -205,6 +208,9 @@ sealed class WifiNetworkModel : Diffable<WifiNetworkModel> {
             if (prevVal.level != level) {
                 row.logChange(COL_LEVEL, level)
             }
+            if (prevVal.fineLevel != fineLevel) {
+                row.logChange(COL_FINE_LEVEL, fineLevel)
+            }
             if (prevVal.numberOfLevels != numberOfLevels) {
                 row.logChange(COL_NUM_LEVELS, numberOfLevels)
             }
@@ -215,6 +221,7 @@ sealed class WifiNetworkModel : Diffable<WifiNetworkModel> {
             row.logChange(COL_SUB_ID, subscriptionId)
             row.logChange(COL_SHOW_EXCLAMATION, false)
             row.logChange(COL_LEVEL, level)
+            row.logChange(COL_FINE_LEVEL, fineLevel)
             row.logChange(COL_NUM_LEVELS, numberOfLevels)
             row.logChange(COL_SSID, null)
             row.logChange(COL_HOTSPOT, null)
@@ -243,6 +250,8 @@ sealed class WifiNetworkModel : Diffable<WifiNetworkModel> {
          * isn't a hotspot connection.
          */
         val hotspotDeviceType: HotspotDeviceType,
+        /** Fine-grained signal level (0-255) for continuous rendering. */
+        val fineLevel: Int = levelToFineLevel(level),
     ) : WifiNetworkModel() {
         companion object {
             /**
@@ -255,11 +264,18 @@ sealed class WifiNetworkModel : Diffable<WifiNetworkModel> {
                 level: Int,
                 ssid: String? = null,
                 hotspotDeviceType: HotspotDeviceType = HotspotDeviceType.NONE,
+                fineLevel: Int = levelToFineLevel(level),
             ): WifiNetworkModel {
                 if (!level.isValid()) {
                     return Inactive(getInvalidLevelErrorString(level))
                 }
-                return Active(showExclamation, level, ssid, hotspotDeviceType)
+                return Active(
+                    showExclamation,
+                    level,
+                    ssid,
+                    hotspotDeviceType,
+                    fineLevel.coerceIn(0, 255),
+                )
             }
 
             private fun Int.isValid(): Boolean {
@@ -298,6 +314,9 @@ sealed class WifiNetworkModel : Diffable<WifiNetworkModel> {
             if (prevVal.level != level) {
                 row.logChange(COL_LEVEL, level)
             }
+            if (prevVal.fineLevel != fineLevel) {
+                row.logChange(COL_FINE_LEVEL, fineLevel)
+            }
             if (prevVal.ssid != ssid) {
                 row.logChange(COL_SSID, ssid)
             }
@@ -311,6 +330,7 @@ sealed class WifiNetworkModel : Diffable<WifiNetworkModel> {
             row.logChange(COL_SUB_ID, null)
             row.logChange(COL_SHOW_EXCLAMATION, showExclamation)
             row.logChange(COL_LEVEL, level)
+            row.logChange(COL_FINE_LEVEL, fineLevel)
             row.logChange(COL_NUM_LEVELS, null)
             row.logChange(COL_SSID, ssid)
             row.logChange(COL_HOTSPOT, hotspotDeviceType.name)
@@ -356,6 +376,11 @@ sealed class WifiNetworkModel : Diffable<WifiNetworkModel> {
     }
 }
 
+private fun levelToFineLevel(level: Int): Int {
+    if (level <= 0) return 0
+    return (level * 255 / WifiEntry.WIFI_LEVEL_MAX).coerceIn(0, 255)
+}
+
 const val TYPE_CARRIER_MERGED = "CarrierMerged"
 const val TYPE_UNAVAILABLE = "Unavailable"
 const val TYPE_INACTIVE = "Inactive"
@@ -365,6 +390,7 @@ const val COL_NETWORK_TYPE = "type"
 const val COL_SUB_ID = "subscriptionId"
 const val COL_SHOW_EXCLAMATION = "showExclamation"
 const val COL_LEVEL = "level"
+const val COL_FINE_LEVEL = "fineLevel"
 const val COL_NUM_LEVELS = "maxLevel"
 const val COL_SSID = "ssid"
 const val COL_HOTSPOT = "hotspot"

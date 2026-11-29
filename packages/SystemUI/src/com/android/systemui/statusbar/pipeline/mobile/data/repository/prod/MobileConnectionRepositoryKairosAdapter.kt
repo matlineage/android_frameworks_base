@@ -107,6 +107,24 @@ fun BuildScope.MobileConnectionRepositoryKairosAdapter(
                     "MobileConnectionRepositoryKairosAdapter(subId=${kairosRepo.subId}).satelliteLevel"
                 }
             ),
+        primaryFineLevel =
+            kairosRepo.primaryFineLevel.toStateFlow(
+                nameTag {
+                    "MobileConnectionRepositoryKairosAdapter(subId=${kairosRepo.subId}).primaryFineLevel"
+                }
+            ),
+        cdmaFineLevel =
+            kairosRepo.cdmaFineLevel.toStateFlow(
+                nameTag {
+                    "MobileConnectionRepositoryKairosAdapter(subId=${kairosRepo.subId}).cdmaFineLevel"
+                }
+            ),
+        satelliteFineLevel =
+            kairosRepo.satelliteFineLevel.toStateFlow(
+                nameTag {
+                    "MobileConnectionRepositoryKairosAdapter(subId=${kairosRepo.subId}).satelliteFineLevel"
+                }
+            ),
         dataConnectionState =
             kairosRepo.dataConnectionState.toStateFlow(
                 nameTag {
@@ -192,6 +210,9 @@ class MobileConnectionRepositoryKairosAdapter(
     override val cdmaLevel: StateFlow<Int>,
     override val primaryLevel: StateFlow<Int>,
     override val satelliteLevel: StateFlow<Int>,
+    override val primaryFineLevel: StateFlow<Int>,
+    override val cdmaFineLevel: StateFlow<Int>,
+    override val satelliteFineLevel: StateFlow<Int>,
     override val dataConnectionState: StateFlow<DataConnectionState>,
     override val dataActivityDirection: StateFlow<DataActivityModel>,
     override val carrierNetworkChangeActive: StateFlow<Boolean>,

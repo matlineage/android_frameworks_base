@@ -159,41 +159,46 @@ private fun StackedMobileIcon(
         val rtl = layoutDirection == LayoutDirection.Rtl
         scale(if (rtl) -1f else 1f, 1f) {
             val verticalPaddingPx = BarsVerticalPaddingSp.roundToPx()
-            val horizontalPaddingPx = dimensions.barsHorizontalPadding.roundToPx()
-            val totalPaddingWidthPx = horizontalPaddingPx * (numberOfBars - 1)
+            val secondaryHeight = SecondaryBarHeightSp.toPx()
+            val primaryBottom = size.height - secondaryHeight - verticalPaddingPx
+            val primaryTop = 0f
+            val inactiveColor = color.copy(alpha = .3f)
 
-            val barWidthPx = (size.width - totalPaddingWidthPx) / numberOfBars
-            val dotHeightPx = SecondaryBarHeightSp.toPx()
-            val baseBarHeightPx = dimensions.barBaseHeight.toPx()
-
-            var xOffsetPx = 0f
-            for (bar in 1..numberOfBars) {
-                // Bottom dots representing secondary sim
-                val dotYOffsetPx = size.height - dotHeightPx
-                if (bar <= viewModel.secondary.numberOfLevels) {
-                    drawMobileIconBar(
-                        level = viewModel.secondary.level,
-                        bar = bar,
-                        topLeft = Offset(xOffsetPx, dotYOffsetPx),
-                        size = Size(barWidthPx, dotHeightPx),
-                        activeColor = color,
-                    )
+            // Secondary (bottom) continuous indicator
+            val secPath =
+                androidx.compose.ui.graphics.Path().apply {
+                    moveTo(0f, size.height)
+                    lineTo(size.width, size.height)
+                    lineTo(size.width, primaryBottom + verticalPaddingPx)
+                    lineTo(0f, primaryBottom + verticalPaddingPx)
+                    close()
                 }
+            drawPath(secPath, inactiveColor)
+            val secFraction = (viewModel.secondary.fineLevel / 255f).coerceIn(0f, 1f)
+            if (secFraction > 0f) {
+                drawContext.canvas.save()
+                val clipRight = size.width * secFraction
+                drawContext.canvas.clipRect(0f, primaryBottom + verticalPaddingPx, clipRight, size.height)
+                drawPath(secPath, color)
+                drawContext.canvas.restore()
+            }
 
-                // Top bars representing primary sim
-                if (bar <= viewModel.primary.numberOfLevels) {
-                    val barHeightPx = baseBarHeightPx + (BarsLevelIncrementSp.toPx() * (bar - 1))
-                    val barYOffsetPx = dotYOffsetPx - verticalPaddingPx - barHeightPx
-                    drawMobileIconBar(
-                        level = viewModel.primary.level,
-                        bar = bar,
-                        topLeft = Offset(xOffsetPx, barYOffsetPx),
-                        size = Size(barWidthPx, barHeightPx),
-                        activeColor = color,
-                    )
+            // Primary (top) continuous wedge
+            val priPath =
+                androidx.compose.ui.graphics.Path().apply {
+                    moveTo(0f, primaryBottom)
+                    lineTo(size.width, primaryBottom)
+                    lineTo(size.width, primaryTop)
+                    close()
                 }
-
-                xOffsetPx += barWidthPx + horizontalPaddingPx
+            drawPath(priPath, inactiveColor)
+            val priFraction = (viewModel.primary.fineLevel / 255f).coerceIn(0f, 1f)
+            if (priFraction > 0f) {
+                drawContext.canvas.save()
+                val clipRight = size.width * priFraction
+                drawContext.canvas.clipRect(0f, primaryTop, clipRight, primaryBottom)
+                drawPath(priPath, color)
+                drawContext.canvas.restore()
             }
 
             if (viewModel.primary.showExclamationMark) {

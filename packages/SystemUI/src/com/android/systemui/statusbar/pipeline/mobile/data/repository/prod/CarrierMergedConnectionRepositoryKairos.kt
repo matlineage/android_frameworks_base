@@ -144,6 +144,10 @@ class CarrierMergedConnectionRepositoryKairos(
     override val cdmaLevel: State<Int> =
         network.map { it?.level ?: SIGNAL_STRENGTH_NONE_OR_UNKNOWN }
 
+    override val primaryFineLevel: State<Int> = network.map { it?.fineLevel ?: 0 }
+
+    override val cdmaFineLevel: State<Int> = network.map { it?.fineLevel ?: 0 }
+
     override val dataActivityDirection: State<DataActivityModel> = buildState {
         wifiRepository.wifiActivity.toState(
             nameTag("CarrierMergedConnectionRepositoryKairos.dataActivityDirection")
@@ -178,6 +182,7 @@ class CarrierMergedConnectionRepositoryKairos(
     override val isGsm: State<Boolean> = stateOf(false)
     override val carrierNetworkChangeActive: State<Boolean> = stateOf(false)
     override val satelliteLevel: State<Int> = stateOf(0)
+    override val satelliteFineLevel: State<Int> = stateOf(0)
 
     /**
      * Carrier merged connections happen over wifi but are displayed as a mobile triangle. Because

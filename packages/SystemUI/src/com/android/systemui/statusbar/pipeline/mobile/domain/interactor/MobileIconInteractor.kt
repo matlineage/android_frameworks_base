@@ -295,6 +295,21 @@ class MobileIconInteractorImpl(
             }
             .stateIn(scope, SharingStarted.WhileSubscribed(), 0)
 
+    private val fineLevel: StateFlow<Int> =
+        combine(
+                connectionRepository.isGsm,
+                connectionRepository.primaryFineLevel,
+                connectionRepository.cdmaFineLevel,
+                alwaysUseCdmaLevel,
+            ) { isGsm, primaryFineLevel, cdmaFineLevel, alwaysUseCdmaLevel ->
+                when {
+                    isGsm -> primaryFineLevel
+                    alwaysUseCdmaLevel -> cdmaFineLevel
+                    else -> primaryFineLevel
+                }
+            }
+            .stateIn(scope, SharingStarted.WhileSubscribed(), 0)
+
     private val numberOfLevels: StateFlow<Int> = connectionRepository.numberOfLevels
 
     override val isDataConnected: StateFlow<Boolean> =
@@ -333,6 +348,12 @@ class MobileIconInteractorImpl(
             }
             .stateIn(scope, SharingStarted.WhileSubscribed(), 0)
 
+    private val cellularShownFineLevel: StateFlow<Int> =
+        combine(fineLevel, isInService) { fineLevel, isInService ->
+                if (isInService) fineLevel else 0
+            }
+            .stateIn(scope, SharingStarted.WhileSubscribed(), 0)
+
     // Satellite level is unaffected by the inflateSignalStrength property
     // See b/346904529 for details
     private val satelliteShownLevel: StateFlow<Int> =
@@ -352,18 +373,27 @@ class MobileIconInteractorImpl(
             }
             .stateIn(scope, SharingStarted.WhileSubscribed(), 0)
 
+    private val satelliteShownFineLevelV2: StateFlow<Int> =
+        combine(connectionRepository.satelliteFineLevel, isInService) { fineLevel, inService ->
+                if (inService) fineLevel else 0
+            }
+            .stateIn(scope, SharingStarted.WhileSubscribed(), 0)
+
     private val cellularIcon: Flow<SignalIconModel.CellularTypeIconModel.Cellular> =
         combine(
             cellularShownLevel,
+            cellularShownFineLevel,
             numberOfLevels,
             showExclamationMarkForCellular,
             carrierNetworkChangeActive,
-        ) { cellularShownLevel, numberOfLevels, showExclamationMark, carrierNetworkChange ->
+        ) { cellularShownLevel, cellularShownFineLevel, numberOfLevels, showExclamationMark,
+            carrierNetworkChange ->
             SignalIconModel.CellularTypeIconModel.Cellular(
                 cellularShownLevel,
                 numberOfLevels,
                 showExclamationMark,
                 carrierNetworkChange,
+                cellularShownFineLevel,
             )
         }
 
@@ -378,14 +408,17 @@ class MobileIconInteractorImpl(
         }
 
     private val satelliteIconV2: Flow<SignalIconModel.CellularTypeIconModel.SatelliteV2> =
-        combine(satelliteShownLevelV2, numberOfLevels, showExclamationMarkForSatellite) {
-            shownLevel,
+        combine(
+            satelliteShownLevelV2,
+            satelliteShownFineLevelV2,
             numberOfLevels,
-            showExclamationMark ->
+            showExclamationMarkForSatellite,
+        ) { shownLevel, shownFineLevel, numberOfLevels, showExclamationMark ->
             SignalIconModel.CellularTypeIconModel.SatelliteV2(
                 shownLevel,
                 numberOfLevels,
                 showExclamationMark,
+                shownFineLevel,
             )
         }
 
@@ -396,6 +429,7 @@ class MobileIconInteractorImpl(
                 numberOfLevels.value,
                 showExclamationMarkForCellular.value,
                 carrierNetworkChangeActive.value,
+                cellularShownFineLevel.value,
             )
         isNonTerrestrial
             .flatMapLatest { ntn ->

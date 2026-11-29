@@ -244,6 +244,57 @@ constructor(
                 }
             }
 
+    override val primaryFineLevel: State<Int> =
+        activeRepo
+            .flatMap { it.primaryFineLevel }
+            .also {
+                onActivated {
+                    logDiffsForTable(
+                        name =
+                            nameTag {
+                                "FullMobileConnectionRepositoryKairos(subId=$subId).primaryFineLevel"
+                            },
+                        it,
+                        tableLogBuffer,
+                        columnName = "primaryFineLevel",
+                    )
+                }
+            }
+
+    override val cdmaFineLevel: State<Int> =
+        activeRepo
+            .flatMap { it.cdmaFineLevel }
+            .also {
+                onActivated {
+                    logDiffsForTable(
+                        name =
+                            nameTag {
+                                "FullMobileConnectionRepositoryKairos(subId=$subId).cdmaFineLevel"
+                            },
+                        it,
+                        tableLogBuffer,
+                        columnName = "cdmaFineLevel",
+                    )
+                }
+            }
+
+    override val satelliteFineLevel: State<Int> =
+        activeRepo
+            .flatMap { it.satelliteFineLevel }
+            .also {
+                onActivated {
+                    logDiffsForTable(
+                        name =
+                            nameTag {
+                                "FullMobileConnectionRepositoryKairos(subId=$subId).satelliteFineLevel"
+                            },
+                        it,
+                        tableLogBuffer,
+                        columnName = "satelliteFineLevel",
+                    )
+                }
+            }
+
     override val dataConnectionState: State<DataConnectionState> =
         activeRepo
             .flatMap { it.dataConnectionState }

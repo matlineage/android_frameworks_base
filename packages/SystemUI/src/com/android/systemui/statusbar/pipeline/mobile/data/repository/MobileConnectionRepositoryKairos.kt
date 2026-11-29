@@ -111,6 +111,18 @@ interface MobileConnectionRepositoryKairos {
      */
     val satelliteLevel: State<Int>
 
+    /** Fine-grained signal level (0-255) for the primary signal, used for continuous rendering. */
+    // @IntRange(from = 0, to = 255)
+    val primaryFineLevel: State<Int>
+
+    /** Fine-grained signal level (0-255) for CDMA, used for continuous rendering. */
+    // @IntRange(from = 0, to = 255)
+    val cdmaFineLevel: State<Int>
+
+    /** Fine-grained signal level (0-255) for carrier roaming NTN satellite. */
+    // @IntRange(from = 0, to = 255)
+    val satelliteFineLevel: State<Int>
+
     /** The current data connection state. See [DataConnectionState] */
     val dataConnectionState: State<DataConnectionState>
 

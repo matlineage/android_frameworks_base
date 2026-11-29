@@ -17,6 +17,10 @@
 package com.android.systemui.statusbar.systemstatusicons.wifi.ui.viewmodel
 
 import android.content.Context
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import androidx.compose.runtime.getValue
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.lifecycle.HydratedActivatable
@@ -27,6 +31,9 @@ import com.android.systemui.statusbar.systemstatusicons.ui.viewmodel.SystemStatu
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * View model for the wifi system status icon. Emits a wifi icon when wifi is enabled and should be
@@ -49,6 +56,26 @@ constructor(@Assisted private val context: Context, wifiViewModel: WifiViewModel
             traceName = "SystemStatus.wifiIcon",
             initialValue = WifiIcon.Hidden,
         )
+
+    private val continuousSignalIconsEnabled: Boolean by
+        callbackFlow {
+                val resolver = context.contentResolver
+                val uri = Settings.System.getUriFor(CONTINUOUS_SIGNAL_ICONS_KEY)
+                val observer =
+                    object : ContentObserver(Handler(Looper.getMainLooper())) {
+                        override fun onChange(selfChange: Boolean) {
+                            trySend(isContinuousEnabled())
+                        }
+                    }
+                resolver.registerContentObserver(uri, false, observer)
+                trySend(isContinuousEnabled())
+                awaitClose { resolver.unregisterContentObserver(observer) }
+            }
+            .distinctUntilChanged()
+            .hydratedStateOf(
+                traceName = "SystemStatus.wifiIcon.continuousEnabled",
+                initialValue = isContinuousEnabled(),
+            )
 
     override val isActivityContainerVisible: Boolean by
         wifiViewModel.isActivityContainerVisible.hydratedStateOf(
@@ -73,6 +100,19 @@ constructor(@Assisted private val context: Context, wifiViewModel: WifiViewModel
 
     override val icon: Icon?
         get() = (wifiIcon as? WifiIcon.Visible)?.icon
+
+    override val fineLevel: Int?
+        get() = (wifiIcon as? WifiIcon.Visible)?.fineLevel?.takeIf { continuousSignalIconsEnabled }
+
+    override val showExclamation: Boolean
+        get() = (wifiIcon as? WifiIcon.Visible)?.showExclamation ?: false
+
+    private fun isContinuousEnabled(): Boolean =
+        Settings.System.getInt(context.contentResolver, CONTINUOUS_SIGNAL_ICONS_KEY, 1) == 1
+
+    companion object {
+        private const val CONTINUOUS_SIGNAL_ICONS_KEY = "statusbar_continuous_signal_icons"
+    }
 
     @AssistedFactory
     interface Factory {

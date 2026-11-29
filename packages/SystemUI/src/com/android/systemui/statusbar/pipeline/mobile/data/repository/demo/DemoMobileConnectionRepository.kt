@@ -167,6 +167,36 @@ class DemoMobileConnectionRepository(
             )
             .stateIn(scope, SharingStarted.WhileSubscribed(), _satelliteLevel.value)
 
+    private val _primaryFineLevel = MutableStateFlow(0)
+    override val primaryFineLevel: StateFlow<Int> =
+        _primaryFineLevel
+            .logDiffsForTable(
+                tableLogBuffer,
+                columnName = "primaryFineLevel",
+                initialValue = _primaryFineLevel.value,
+            )
+            .stateIn(scope, SharingStarted.WhileSubscribed(), _primaryFineLevel.value)
+
+    private val _cdmaFineLevel = MutableStateFlow(0)
+    override val cdmaFineLevel: StateFlow<Int> =
+        _cdmaFineLevel
+            .logDiffsForTable(
+                tableLogBuffer,
+                columnName = "cdmaFineLevel",
+                initialValue = _cdmaFineLevel.value,
+            )
+            .stateIn(scope, SharingStarted.WhileSubscribed(), _cdmaFineLevel.value)
+
+    private val _satelliteFineLevel = MutableStateFlow(0)
+    override val satelliteFineLevel: StateFlow<Int> =
+        _satelliteFineLevel
+            .logDiffsForTable(
+                tableLogBuffer,
+                columnName = "satelliteFineLevel",
+                initialValue = _satelliteFineLevel.value,
+            )
+            .stateIn(scope, SharingStarted.WhileSubscribed(), _satelliteFineLevel.value)
+
     private val _dataConnectionState = MutableStateFlow(DataConnectionState.Disconnected)
     override val dataConnectionState =
         _dataConnectionState
@@ -250,6 +280,8 @@ class DemoMobileConnectionRepository(
         _isGsm.value = false
         _cdmaLevel.value = event.level ?: 0
         _primaryLevel.value = event.level ?: 0
+        _cdmaFineLevel.value = levelToFineLevel(event.level ?: 0)
+        _primaryFineLevel.value = levelToFineLevel(event.level ?: 0)
         // TODO(b/261029387): not yet supported
         _dataConnectionState.value = DataConnectionState.Connected
         _dataActivityDirection.value =
@@ -272,6 +304,8 @@ class DemoMobileConnectionRepository(
         cdmaRoaming.value = false
         _primaryLevel.value = event.level
         _cdmaLevel.value = event.level
+        _primaryFineLevel.value = levelToFineLevel(event.level)
+        _cdmaFineLevel.value = levelToFineLevel(event.level)
         _defaultNumberOfLevels.value = event.numberOfLevels
         _inflateSignalStrength.value = event.inflateSignalStrength
         _dataActivityDirection.value = event.activity.toMobileDataActivityModel()
@@ -287,6 +321,11 @@ class DemoMobileConnectionRepository(
         _carrierNetworkChangeActive.value = false
         isAllowedDuringAirplaneMode.value = true
         hasPrioritizedNetworkCapabilities.value = false
+    }
+
+    private fun levelToFineLevel(level: Int): Int {
+        if (level <= 0) return 0
+        return (level * 255 / 4).coerceIn(0, 255)
     }
 
     companion object {

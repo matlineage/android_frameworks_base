@@ -287,6 +287,52 @@ class DemoMobileConnectionRepositoryKairos(
             }
         }
 
+    override val primaryFineLevel: State<Int> =
+        lastEvent
+            .map {
+                when (it) {
+                    is First -> levelToFineLevel(it.value.level ?: 0)
+                    is Second -> levelToFineLevel(it.value.level)
+                }
+            }
+            .also {
+                onActivated {
+                    logDiffsForTable(
+                        name =
+                            nameTag {
+                                "DemoMobileConnectionRepositoryKairos(subId=$subId).primaryFineLevel"
+                            },
+                        it,
+                        tableLogBuffer,
+                        columnName = "primaryFineLevel",
+                    )
+                }
+            }
+
+    override val cdmaFineLevel: State<Int> =
+        lastEvent
+            .map {
+                when (it) {
+                    is First -> levelToFineLevel(it.value.level ?: 0)
+                    is Second -> levelToFineLevel(it.value.level)
+                }
+            }
+            .also {
+                onActivated {
+                    logDiffsForTable(
+                        name =
+                            nameTag {
+                                "DemoMobileConnectionRepositoryKairos(subId=$subId).cdmaFineLevel"
+                            },
+                        it,
+                        tableLogBuffer,
+                        columnName = "cdmaFineLevel",
+                    )
+                }
+            }
+
+    override val satelliteFineLevel: State<Int> = stateOf(0)
+
     // TODO(b/261029387): not yet supported
     override val dataConnectionState: State<DataConnectionState> =
         buildState {
@@ -427,6 +473,11 @@ class DemoMobileConnectionRepositoryKairos(
     private fun TransactionScope.resolvedNetworkTypeForIconGroup(
         iconGroup: SignalIcon.MobileIconGroup?
     ) = DefaultNetworkType(mobileMappingsReverseLookup.sample()[iconGroup] ?: "dis")
+
+    private fun levelToFineLevel(level: Int): Int {
+        if (level <= 0) return 0
+        return (level * 255 / 4).coerceIn(0, 255)
+    }
 
     companion object {
         private const val DEMO_CARRIER_NAME = "Demo Carrier"

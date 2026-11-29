@@ -121,6 +121,21 @@ interface MobileConnectionRepository {
      */
     val satelliteLevel: StateFlow<Int>
 
+    /**
+     * Fine-grained signal level (0-255) for the primary signal, used for continuous rendering.
+     * Not manually quantized into bars.
+     */
+    // @IntRange(from = 0, to = 255)
+    val primaryFineLevel: StateFlow<Int>
+
+    /** Fine-grained signal level (0-255) for CDMA, used for continuous rendering. */
+    // @IntRange(from = 0, to = 255)
+    val cdmaFineLevel: StateFlow<Int>
+
+    /** Fine-grained signal level (0-255) for carrier roaming NTN satellite. */
+    // @IntRange(from = 0, to = 255)
+    val satelliteFineLevel: StateFlow<Int>
+
     /** The current data connection state. See [DataConnectionState] */
     val dataConnectionState: StateFlow<DataConnectionState>
 

@@ -26,6 +26,8 @@ import android.net.ConnectivityManager.NetworkCallback
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.telephony.CellInfo
+import android.telephony.CellSignalStrength
 import android.telephony.CellSignalStrength.SIGNAL_STRENGTH_NONE_OR_UNKNOWN
 import android.telephony.CellSignalStrengthCdma
 import android.telephony.ServiceState
@@ -282,6 +284,33 @@ class MobileConnectionRepositoryImpl(
             .map { it.signalStrength.level }
             .stateIn(scope, SharingStarted.WhileSubscribed(), 0)
 
+    override val primaryFineLevel: StateFlow<Int> =
+        callbackEvents
+            .mapNotNull { it.onSignalStrengthChanged }
+            .map { signalStrengthToFineLevel(it.signalStrength) }
+            .stateIn(scope, SharingStarted.WhileSubscribed(), 0)
+
+    override val cdmaFineLevel: StateFlow<Int> =
+        callbackEvents
+            .mapNotNull { it.onSignalStrengthChanged }
+            .map {
+                it.signalStrength.getCellSignalStrengths(CellSignalStrengthCdma::class.java).let {
+                    strengths ->
+                    if (strengths.isNotEmpty()) {
+                        dbmToFineLevel(strengths[0])
+                    } else {
+                        0
+                    }
+                }
+            }
+            .stateIn(scope, SharingStarted.WhileSubscribed(), 0)
+
+    override val satelliteFineLevel: StateFlow<Int> =
+        callbackEvents
+            .mapNotNull { it.onCarrierRoamingNtnSignalStrengthChanged }
+            .map { levelToFineLevel(it.signalStrength.level) }
+            .stateIn(scope, SharingStarted.WhileSubscribed(), 0)
+
     override val dataConnectionState =
         callbackEvents
             .mapNotNull { it.onDataConnectionStateChanged }
@@ -425,6 +454,68 @@ class MobileConnectionRepositoryImpl(
 
     override fun setDataEnabled(enabled: Boolean) {
         telephonyManager.setDataEnabledForReason(TelephonyManager.DATA_ENABLED_REASON_USER, enabled)
+    }
+
+    private fun signalStrengthToFineLevel(signalStrength: SignalStrength): Int {
+        val primary = primaryCellSignalStrength(signalStrength) ?: return 0
+        return dbmToFineLevel(primary)
+    }
+
+    private fun primaryCellSignalStrength(signalStrength: SignalStrength): CellSignalStrength? {
+        val strengths = signalStrength.cellSignalStrengths.filter { it.isValid }
+        if (strengths.isEmpty()) return null
+        val primaryLevel = signalStrength.level
+        val priorityOrder =
+            listOf(
+                android.telephony.CellSignalStrengthLte::class.java,
+                android.telephony.CellSignalStrengthNr::class.java,
+                android.telephony.CellSignalStrengthCdma::class.java,
+                android.telephony.CellSignalStrengthTdscdma::class.java,
+                android.telephony.CellSignalStrengthWcdma::class.java,
+                android.telephony.CellSignalStrengthGsm::class.java,
+            )
+        for (clazz in priorityOrder) {
+            val match = strengths.firstOrNull { clazz.isInstance(it) && it.level == primaryLevel }
+            if (match != null) return match
+        }
+        return strengths.firstOrNull { it.level == primaryLevel } ?: strengths.first()
+    }
+
+    private fun dbmToFineLevel(signal: CellSignalStrength): Int {
+        val dbm = signal.dbm
+        if (dbm == CellInfo.UNAVAILABLE || dbm == Int.MAX_VALUE || dbm == Int.MIN_VALUE) {
+            return levelToFineLevel(signal.level)
+        }
+        val (minDbm, thresholds) =
+            when (signal) {
+                is android.telephony.CellSignalStrengthLte -> -128 to intArrayOf(-115, -105, -95, -85)
+                is android.telephony.CellSignalStrengthNr -> -140 to intArrayOf(-110, -90, -80, -65)
+                is android.telephony.CellSignalStrengthGsm -> -113 to intArrayOf(-109, -103, -97, -89)
+                is android.telephony.CellSignalStrengthWcdma -> -120 to intArrayOf(-113, -103, -93, -83)
+                is android.telephony.CellSignalStrengthCdma -> -120 to intArrayOf(-115, -105, -95, -85)
+                is android.telephony.CellSignalStrengthTdscdma -> -120 to intArrayOf(-113, -103, -93, -83)
+                else -> -120 to intArrayOf(-115, -105, -95, -85)
+            }
+        // Smooth curve through bar-threshold anchor points (0,63,127,191,255).
+        if (dbm >= thresholds[3]) return 255
+        for (i in 3 downTo 0) {
+            if (dbm >= thresholds[i]) {
+                val lo = thresholds[i]
+                val hi = thresholds[i + 1]
+                val barFine = (i + 1) * 255 / 4
+                val nextFine = ((i + 2) * 255 / 4).coerceAtMost(255)
+                return (barFine + (dbm - lo) * (nextFine - barFine) / (hi - lo).coerceAtLeast(1))
+                    .coerceIn(0, 255)
+            }
+        }
+        val lo = minDbm
+        val hi = thresholds[0]
+        return ((dbm - lo) * 255 / 4 / (hi - lo).coerceAtLeast(1)).coerceIn(0, 255)
+    }
+
+    private fun levelToFineLevel(level: Int): Int {
+        if (level <= 0) return 0
+        return (level * 255 / 4).coerceIn(0, 255)
     }
 
     override suspend fun isInEcmMode(): Boolean =
