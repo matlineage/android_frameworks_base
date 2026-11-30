@@ -131,11 +131,17 @@ class DigitalDateFormatter(
 }
 
 class DigitalTimeFormatter(
-    private val pattern: String,
+    private var pattern: String,
     timeKeeper: TimeKeeper,
     enableContentDescription: Boolean = false,
     textModifier: (String) -> String = { it },
 ) : DigitalFormatter(timeKeeper, enableContentDescription, textModifier) {
+
+    fun setPattern(pattern: String) {
+        if (this.pattern == pattern) return
+        this.pattern = pattern
+        onLocaleChanged()
+    }
     override fun getTextPattern(formatKind: TimeFormatKind): String {
         return when (formatKind) {
             TimeFormatKind.HALF_DAY -> pattern
@@ -144,9 +150,10 @@ class DigitalTimeFormatter(
     }
 
     override fun getDescriptionPattern(formatKind: TimeFormatKind): String {
+        val hasSeconds = getTextPattern(formatKind).contains("s")
         return when (formatKind) {
-            TimeFormatKind.HALF_DAY -> "hh:mm"
-            TimeFormatKind.FULL_DAY -> "HH:mm"
+            TimeFormatKind.HALF_DAY -> if (hasSeconds) "hh:mm:ss" else "hh:mm"
+            TimeFormatKind.FULL_DAY -> if (hasSeconds) "HH:mm:ss" else "HH:mm"
         }
     }
 

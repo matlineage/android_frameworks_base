@@ -16,7 +16,11 @@
 
 package com.android.systemui.shared.clocks.controller
 
+import android.database.ContentObserver
 import android.icu.util.TimeZone
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -54,6 +58,7 @@ import com.android.systemui.plugins.keyguard.ui.clocks.ClockFaceEvents
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockFaceLayout
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockFontAxis.Companion.merge
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockPositionAnimationArgs
+import com.android.systemui.plugins.keyguard.ui.clocks.ClockTickRate
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockViewIds
 import com.android.systemui.plugins.keyguard.ui.clocks.ThemeConfig
 import com.android.systemui.plugins.keyguard.ui.clocks.TimeFormatKind
@@ -86,14 +91,38 @@ class FlexClockFaceController(
     private val logger =
         ClockLogger(null, clockCtx.messageBuffer, FlexClockFaceController::class.simpleName!!)
 
-    override val config = ClockFaceConfig(hasCustomPositionUpdatedAnimation = true)
+    override val config =
+        ClockFaceConfig(
+            hasCustomPositionUpdatedAnimation = true,
+            tickRate = ClockTickRate.PER_SECOND,
+        )
 
     override var theme = ThemeConfig(true, clockCtx.settings.seedColor)
 
     private val keyguardLargeClockTopMargin =
         clockCtx.resources.getDimensionPixelSize(R.dimen.keyguard_large_clock_top_margin)
+
+    private val showSeconds: Boolean
+        get() =
+            Settings.System.getInt(
+                clockCtx.context.contentResolver,
+                LOCKSCREEN_CLOCK_SHOW_SECONDS,
+                1,
+            ) != 0
+
+    private fun timePattern(): String = if (showSeconds) "h:mm:ss" else "h:mm"
+
     private val timeFormatter =
-        DigitalTimeFormatter("h:mm", clockCtx.timeKeeper, enableContentDescription = true)
+        DigitalTimeFormatter(timePattern(), clockCtx.timeKeeper, enableContentDescription = true)
+
+    private val showSecondsObserver =
+        object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                timeFormatter.setPattern(timePattern())
+                events.onTimeTick()
+            }
+        }
+
     val layerController: FlexClockViewController =
         if (isLargeClock) {
             FlexClockViewGroupController(clockCtx)
@@ -105,6 +134,34 @@ class FlexClockFaceController(
     init {
         layerController.view.layoutParams =
             FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { gravity = Gravity.CENTER }
+        val attachListener =
+            object : View.OnAttachStateChangeListener {
+                private var registered = false
+
+                override fun onViewAttachedToWindow(v: View) {
+                    if (registered) return
+                    clockCtx.context.contentResolver.registerContentObserver(
+                        Settings.System.getUriFor(LOCKSCREEN_CLOCK_SHOW_SECONDS),
+                        false,
+                        showSecondsObserver,
+                    )
+                    registered = true
+                    timeFormatter.setPattern(timePattern())
+                    events.onTimeTick()
+                }
+
+                override fun onViewDetachedFromWindow(v: View) {
+                    if (!registered) return
+                    clockCtx.context.contentResolver.unregisterContentObserver(
+                        showSecondsObserver
+                    )
+                    registered = false
+                }
+            }
+        layerController.view.addOnAttachStateChangeListener(attachListener)
+        if (layerController.view.isAttachedToWindow) {
+            attachListener.onViewAttachedToWindow(layerController.view)
+        }
     }
 
     override val layout: ClockFaceLayout =
@@ -278,6 +335,7 @@ class FlexClockFaceController(
         }
 
     companion object {
+        const val LOCKSCREEN_CLOCK_SHOW_SECONDS = "lockscreen_clock_show_seconds"
         const val SMALL_CLOCK_MAX_WDTH = 120f
 
         val SMALL_LAYER_CONFIG =

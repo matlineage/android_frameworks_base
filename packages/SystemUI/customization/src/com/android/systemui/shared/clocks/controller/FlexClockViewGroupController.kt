@@ -16,7 +16,12 @@
 
 package com.android.systemui.shared.clocks.controller
 
+import android.database.ContentObserver
 import android.icu.util.TimeZone
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.View
 import com.android.app.animation.Interpolators
 import com.android.systemui.customization.clocks.AnimationState
 import com.android.systemui.customization.clocks.DigitalTimeFormatter
@@ -36,6 +41,7 @@ import com.android.systemui.plugins.keyguard.ui.clocks.ClockEvents
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockFaceConfig
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockFaceEvents
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockPositionAnimationArgs
+import com.android.systemui.plugins.keyguard.ui.clocks.ClockTickRate
 import com.android.systemui.plugins.keyguard.ui.clocks.ThemeConfig
 import com.android.systemui.plugins.keyguard.ui.clocks.TimeFormatKind
 import com.android.systemui.shared.Flags.enableAiClocks
@@ -43,6 +49,8 @@ import com.android.systemui.shared.clocks.FlexClockContext
 import com.android.systemui.shared.clocks.view.BitmapClockViewGroup
 import com.android.systemui.shared.clocks.view.FlexClockViewGroup
 import java.util.Locale
+
+private const val LOCKSCREEN_CLOCK_SHOW_SECONDS = "lockscreen_clock_show_seconds"
 
 class FlexClockViewGroupController(private val clockCtx: FlexClockContext) :
     FlexClockViewController {
@@ -56,6 +64,27 @@ class FlexClockViewGroupController(private val clockCtx: FlexClockContext) :
         }
     override var onViewBoundsChanged by view::onViewBoundsChanged
     override var onViewMaxSizeChanged by view::onViewMaxSizeChanged
+
+    private val showSeconds: Boolean
+        get() =
+            Settings.System.getInt(
+                clockCtx.context.contentResolver,
+                LOCKSCREEN_CLOCK_SHOW_SECONDS,
+                1,
+            ) != 0
+
+    private fun timePattern(): String = if (showSeconds) "h:mm:ss" else "h:mm"
+
+    private val timeFormatter =
+        DigitalTimeFormatter(timePattern(), clockCtx.timeKeeper)
+
+    private val showSecondsObserver =
+        object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                timeFormatter.setPattern(timePattern())
+                refreshTime()
+            }
+        }
 
     init {
         fun createController(cfg: LayerConfig) {
@@ -79,34 +108,39 @@ class FlexClockViewGroupController(private val clockCtx: FlexClockContext) :
                         transitionInterpolator = Interpolators.EMPHASIZED,
                         transitionDuration = FlexClockViewGroup.AOD_TRANSITION_DURATION,
                     ),
-
-                // Placeholder Timespec Values
-                timespec = DigitalTimespec.DIGIT_PAIR,
-                timeFormatter = null,
+                timespec = DigitalTimespec.TIME_FULL_FORMAT,
+                timeFormatter = timeFormatter,
             )
 
-        DigitalTimeFormatter("hh", clockCtx.timeKeeper).also { timeFormatter ->
-            createController(
-                layerCfg.copy(timespec = DigitalTimespec.FIRST_DIGIT, timeFormatter = timeFormatter)
-            )
-            createController(
-                layerCfg.copy(
-                    timespec = DigitalTimespec.SECOND_DIGIT,
-                    timeFormatter = timeFormatter,
-                )
-            )
-        }
+        createController(layerCfg)
 
-        DigitalTimeFormatter("mm", clockCtx.timeKeeper).also { timeFormatter ->
-            createController(
-                layerCfg.copy(timespec = DigitalTimespec.FIRST_DIGIT, timeFormatter = timeFormatter)
-            )
-            createController(
-                layerCfg.copy(
-                    timespec = DigitalTimespec.SECOND_DIGIT,
-                    timeFormatter = timeFormatter,
-                )
-            )
+        val attachListener =
+            object : View.OnAttachStateChangeListener {
+                private var registered = false
+
+                override fun onViewAttachedToWindow(v: View) {
+                    if (registered) return
+                    clockCtx.context.contentResolver.registerContentObserver(
+                        Settings.System.getUriFor(LOCKSCREEN_CLOCK_SHOW_SECONDS),
+                        false,
+                        showSecondsObserver,
+                    )
+                    registered = true
+                    timeFormatter.setPattern(timePattern())
+                    refreshTime()
+                }
+
+                override fun onViewDetachedFromWindow(v: View) {
+                    if (!registered) return
+                    clockCtx.context.contentResolver.unregisterContentObserver(
+                        showSecondsObserver
+                    )
+                    registered = false
+                }
+            }
+        view.addOnAttachStateChangeListener(attachListener)
+        if (view.isAttachedToWindow) {
+            attachListener.onViewAttachedToWindow(view)
         }
     }
 
@@ -203,5 +237,6 @@ class FlexClockViewGroupController(private val clockCtx: FlexClockContext) :
         ClockFaceConfig(
             hasCustomWeatherDataDisplay = false,
             hasCustomPositionUpdatedAnimation = true,
+            tickRate = ClockTickRate.PER_SECOND,
         )
 }
