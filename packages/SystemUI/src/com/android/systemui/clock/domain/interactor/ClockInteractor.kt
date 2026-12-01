@@ -82,13 +82,13 @@ constructor(
     /** [StateFlow] that emits whether the clock should show seconds. */
     val showSeconds: StateFlow<Boolean> =
         if (!Flags.clockModernization()) {
-            MutableStateFlow(false)
+            MutableStateFlow(true)
         } else {
             conflatedCallbackFlow {
                     val tunable =
                         TunerService.Tunable { key, newValue ->
                             if (key == CLOCK_SECONDS_TUNER_KEY) {
-                                trySend(TunerService.parseIntegerSwitch(newValue, false))
+                                trySend(TunerService.parseIntegerSwitch(newValue, true))
                             }
                         }
                     tunerService.addTunable(tunable, CLOCK_SECONDS_TUNER_KEY)
@@ -97,7 +97,7 @@ constructor(
                 .stateIn(
                     scope = applicationScope,
                     started = SharingStarted.WhileSubscribed(),
-                    initialValue = false,
+                    initialValue = true,
                 )
         }
 

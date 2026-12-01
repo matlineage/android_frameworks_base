@@ -30,7 +30,7 @@ import com.android.systemui.statusbar.policy.Clock
 class ScreenRecordingPreferenceRepository(
     private val getSharedPreferences: () -> SharedPreferences,
     private val secureSettingsPutInt: (String, Int) -> Unit,
-    private val secureSettingsGetInt: (String) -> Int,
+    private val secureSettingsGetInt: (String, Int) -> Int,
     private val systemSettingsPutInt: (String, Int) -> Unit,
     private val systemSettingsGetInt: (String) -> Int,
 ) {
@@ -44,7 +44,9 @@ class ScreenRecordingPreferenceRepository(
         secureSettingsPutInt = { name, value ->
             Settings.Secure.putInt(context.contentResolver, name, value)
         },
-        secureSettingsGetInt = { name -> Settings.Secure.getInt(context.contentResolver, name, 0) },
+        secureSettingsGetInt = { name, defaultValue ->
+            Settings.Secure.getInt(context.contentResolver, name, defaultValue)
+        },
         systemSettingsPutInt = { name, value ->
             Settings.System.putInt(context.contentResolver, name, value)
         },
@@ -109,7 +111,7 @@ class ScreenRecordingPreferenceRepository(
     }
 
     private fun getShowSeconds(): Boolean {
-        return secureSettingsGetInt(Clock.CLOCK_SECONDS) != 0
+        return secureSettingsGetInt(Clock.CLOCK_SECONDS, 1) != 0
     }
 
     private companion object {

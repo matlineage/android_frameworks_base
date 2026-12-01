@@ -25,7 +25,7 @@ val Kosmos.screenRecordingPreferenceRepository: ScreenRecordingPreferenceReposit
         ScreenRecordingPreferenceRepository(
             getSharedPreferences = { FakeSharedPreferences() },
             secureSettingsPutInt = { name, value -> fakeSettings.putInt(name, value) },
-            secureSettingsGetInt = { name -> fakeSettings.getInt(name, 0) },
+            secureSettingsGetInt = { name, defaultValue -> fakeSettings.getInt(name, defaultValue) },
             systemSettingsPutInt = { name, value -> fakeSettings.putInt(name, value) },
             systemSettingsGetInt = { name -> fakeSettings.getInt(name, 0) },
         )
