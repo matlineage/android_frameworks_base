@@ -25,6 +25,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
+import androidx.constraintlayout.widget.ConstraintSet
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.android.app.animation.Interpolators
@@ -84,6 +85,8 @@ interface FlexClockViewController {
 class FlexClockFaceController(
     private val clockCtx: FlexClockContext,
     private val isLargeClock: Boolean,
+    layerControllerOverride: FlexClockViewController? = null,
+    includeWorldClockRows: Boolean = false,
 ) : ClockFaceController {
     override val view: View
         get() = layerController.view
@@ -123,13 +126,21 @@ class FlexClockFaceController(
             }
         }
 
-    val layerController: FlexClockViewController =
-        if (isLargeClock) {
-            FlexClockViewGroupController(clockCtx)
+    val layerController: FlexClockViewController = run {
+        val base =
+            layerControllerOverride
+                ?: if (isLargeClock) {
+                    FlexClockViewGroupController(clockCtx)
+                } else {
+                    val cfg = SMALL_LAYER_CONFIG.copy(timeFormatter = timeFormatter)
+                    FlexClockTextViewController(clockCtx, cfg, isLargeClock)
+                }
+        if (includeWorldClockRows) {
+            WorldClockFlexViewGroupController(clockCtx, base)
         } else {
-            val cfg = SMALL_LAYER_CONFIG.copy(timeFormatter = timeFormatter)
-            FlexClockTextViewController(clockCtx, cfg, isLargeClock)
+            base
         }
+    }
 
     init {
         layerController.view.layoutParams =
@@ -165,40 +176,76 @@ class FlexClockFaceController(
     }
 
     override val layout: ClockFaceLayout =
-        DefaultClockFaceLayout(view).apply {
-            (view as? FlexClockViewGroup)?.let { view ->
-                largeClockModifier = {
-                    Modifier.onGloballyPositioned {
-                        when (val state = layoutState.transitionState) {
-                            is TransitionState.Transition -> {
-                                val start = Clock.Large.targetOffset(state.fromContent)
-                                val end = Clock.Large.targetOffset(state.toContent)
-                                if (start != null && end != null) {
-                                    view.offsetGlyphsForStepClockAnimation(
-                                        startX = start.x,
-                                        endX = end.x,
-                                        progress = state.progress,
-                                    )
-                                } else {
-                                    logger.e({
-                                        "Failed to execute clock-stepping animation: " +
-                                            "progress=$double1; start=$str1; end=$str2"
-                                    }) {
-                                        double1 = state.progress.toDouble()
-                                        str1 = "$start"
-                                        str2 = "$end"
-                                    }
+        run {
+            val supplemental = layerController as? SupplementalClockLayout
+            val extraViews = supplemental?.supplementalViews.orEmpty()
+            extraViews.forEach { if (it.id == View.NO_ID) it.id = View.generateViewId() }
+            if (extraViews.isNotEmpty()) {
+                object : DefaultClockFaceLayout(view) {
+                    override val views = listOf(view) + extraViews
+                    override fun applyConstraints(constraints: ConstraintSet): ConstraintSet {
+                        supplemental?.applySupplementalConstraints(constraints, view)
+                        return constraints
+                    }
+
+                    override fun applyPreviewConstraints(
+                        clockPreviewConfig: com.android.systemui.plugins.keyguard.ui.clocks.ClockPreviewConfig,
+                        constraints: ConstraintSet,
+                    ): ConstraintSet {
+                        super.applyPreviewConstraints(clockPreviewConfig, constraints)
+                        supplemental?.applySupplementalConstraints(constraints, view, isPreview = true)
+                        return constraints
+                    }
+                }.apply {
+                    setupLargeClockModifier(this)
+                    view.id =
+                        if (isLargeClock) ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE
+                        else ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL
+                }
+            } else {
+                DefaultClockFaceLayout(view).apply {
+                    setupLargeClockModifier(this)
+                    view.id =
+                        if (isLargeClock) ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE
+                        else ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL
+                }
+            }
+        }
+
+    private fun setupLargeClockModifier(layout: DefaultClockFaceLayout) {
+        val flexGroup =
+            (view as? FlexClockViewGroup)
+                ?: (layerController as? WorldClockFlexViewGroupController)?.innerClockView
+        flexGroup?.let { flexView ->
+            layout.largeClockModifier = {
+                Modifier.onGloballyPositioned {
+                    when (val state = layoutState.transitionState) {
+                        is TransitionState.Transition -> {
+                            val start = Clock.Large.targetOffset(state.fromContent)
+                            val end = Clock.Large.targetOffset(state.toContent)
+                            if (start != null && end != null) {
+                                flexView.offsetGlyphsForStepClockAnimation(
+                                    startX = start.x,
+                                    endX = end.x,
+                                    progress = state.progress,
+                                )
+                            } else {
+                                logger.e({
+                                    "Failed to execute clock-stepping animation: " +
+                                        "progress=$double1; start=$str1; end=$str2"
+                                }) {
+                                    double1 = state.progress.toDouble()
+                                    str1 = "$start"
+                                    str2 = "$end"
                                 }
                             }
-                            else -> view.resetGlyphsOffsets()
                         }
+                        else -> flexView.resetGlyphsOffsets()
                     }
                 }
             }
-            view.id =
-                if (isLargeClock) ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE
-                else ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL
         }
+    }
 
     override val events = FlexClockFaceEvents()
 
@@ -316,7 +363,11 @@ class FlexClockFaceController(
             override fun onPositionAnimated(anim: ClockPositionAnimationArgs) {
                 layerController.animations.onPositionAnimated(anim)
                 if (isLargeClock) {
-                    (view as? FlexClockViewGroup)?.offsetGlyphsForStepClockAnimation(anim)
+                    val flexGroup =
+                        (view as? FlexClockViewGroup)
+                            ?: (layerController as? WorldClockFlexViewGroupController)
+                                ?.innerClockView
+                    flexGroup?.offsetGlyphsForStepClockAnimation(anim)
                 }
             }
 

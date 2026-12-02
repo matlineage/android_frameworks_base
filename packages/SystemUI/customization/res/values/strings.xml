@@ -22,4 +22,10 @@
 
     <!-- default clock face description [CHAR LIMIT=NONE]-->
     <string name="clock_default_description">Digital default</string>
+
+    <!-- world clock face name [CHAR LIMIT=NONE]-->
+    <string name="clock_world_name">World clock</string>
+
+    <!-- world clock face description [CHAR LIMIT=NONE]-->
+    <string name="clock_world_description">Digital with world clocks</string>
 </resources>

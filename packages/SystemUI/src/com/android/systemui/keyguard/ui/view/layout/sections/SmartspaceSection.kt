@@ -30,6 +30,7 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.keyguard.KeyguardUnlockAnimationController
 import com.android.systemui.keyguard.domain.interactor.KeyguardBlueprintInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardSmartspaceInteractor
+import com.android.systemui.customization.clocks.R as clocksR
 import com.android.systemui.keyguard.shared.model.KeyguardSection
 import com.android.systemui.keyguard.ui.binder.KeyguardSmartspaceViewBinder
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardClockViewModel
@@ -282,12 +283,23 @@ constructor(
                 }
             }
 
+            val worldClockRowsId = clocksR.id.lockscreen_world_clock_rows
+            val hasWorldClockRows =
+                try {
+                    constraintSet.getConstraint(worldClockRowsId)
+                    true
+                } catch (_: Exception) {
+                    false
+                }
             if (dateWeatherBelowSmallClock || !dateWeatherBelowLargeClock) {
+                val bottomRefs =
+                    mutableListOf(sharedR.id.bc_smartspace_view, sharedR.id.date_smartspace_view)
+                if (hasWorldClockRows) bottomRefs.add(worldClockRowsId)
                 createBarrier(
                     R.id.smart_space_barrier_bottom,
                     Barrier.BOTTOM,
                     0,
-                    *intArrayOf(sharedR.id.bc_smartspace_view, sharedR.id.date_smartspace_view),
+                    *bottomRefs.toIntArray(),
                 )
                 createBarrier(
                     R.id.smart_space_barrier_top,
@@ -296,11 +308,13 @@ constructor(
                     *intArrayOf(sharedR.id.bc_smartspace_view, sharedR.id.date_smartspace_view),
                 )
             } else {
+                val bottomRefs = mutableListOf(sharedR.id.bc_smartspace_view)
+                if (hasWorldClockRows) bottomRefs.add(worldClockRowsId)
                 createBarrier(
                     R.id.smart_space_barrier_bottom,
                     Barrier.BOTTOM,
                     0,
-                    sharedR.id.bc_smartspace_view,
+                    *bottomRefs.toIntArray(),
                 )
                 createBarrier(
                     R.id.smart_space_barrier_top,

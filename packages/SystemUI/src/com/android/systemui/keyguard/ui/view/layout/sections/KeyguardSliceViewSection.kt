@@ -29,6 +29,7 @@ import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.dump.DumpManager
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
+import com.android.systemui.customization.clocks.R as ClocksR
 import com.android.systemui.keyguard.shared.model.KeyguardSection
 import com.android.systemui.keyguard.ui.binder.KeyguardSliceViewBinder
 import com.android.systemui.keyguard.ui.viewmodel.AodBurnInViewModel
@@ -128,11 +129,17 @@ constructor(
                 ConstraintSet.BOTTOM,
             )
 
+            val barrierRefs = mutableListOf(R.id.keyguard_slice_view)
+            val worldClockRowsId = ClocksR.id.lockscreen_world_clock_rows
+            try {
+                constraintSet.getConstraint(worldClockRowsId)
+                barrierRefs.add(worldClockRowsId)
+            } catch (_: Exception) {}
             createBarrier(
                 R.id.smart_space_barrier_bottom,
                 Barrier.BOTTOM,
                 0,
-                *intArrayOf(R.id.keyguard_slice_view),
+                *barrierRefs.toIntArray(),
             )
         }
     }

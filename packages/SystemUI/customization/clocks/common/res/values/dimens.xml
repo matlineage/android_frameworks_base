@@ -53,4 +53,10 @@
     <dimen name="enhanced_smartspace_height">104dp</dimen>
     <dimen name="status_view_margin_horizontal">0dp</dimen>
     <dimen name="lock_icon_margin_bottom">74dp</dimen>
+
+    <!-- World clock rows shown below the digital lock screen clock -->
+    <dimen name="world_clock_list_top_margin">8dp</dimen>
+    <dimen name="world_clock_time_text_size_12h">24sp</dimen>
+    <dimen name="world_clock_time_text_size_24h">36sp</dimen>
+    <dimen name="world_clock_label_text_size">12sp</dimen>
 </resources>
