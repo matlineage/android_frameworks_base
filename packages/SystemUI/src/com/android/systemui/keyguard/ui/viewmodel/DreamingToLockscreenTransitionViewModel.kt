@@ -77,6 +77,8 @@ constructor(animationFlow: KeyguardTransitionAnimationFlow) : DeviceEntryIconTra
             startTime = 233.milliseconds,
             duration = 250.milliseconds,
             onStep = { it },
+            onFinish = { 1f },
+            onCancel = { 1f },
         )
 
     val shortcutsAlpha: Flow<Float> =
@@ -84,7 +86,8 @@ constructor(animationFlow: KeyguardTransitionAnimationFlow) : DeviceEntryIconTra
             startTime = 233.milliseconds,
             duration = 250.milliseconds,
             onStep = { it },
-            onCancel = { 0f },
+            onFinish = { 1f },
+            onCancel = { 1f },
         )
 
     val deviceEntryBackgroundViewAlpha = transitionAnimation.immediatelyTransitionTo(1f)
@@ -92,8 +95,9 @@ constructor(animationFlow: KeyguardTransitionAnimationFlow) : DeviceEntryIconTra
         transitionAnimation.sharedFlow(
             startTime = 233.milliseconds,
             duration = 250.milliseconds,
-            onCancel = { 1f },
             onStep = { it },
+            onFinish = { 1f },
+            onCancel = { 1f },
         )
 
     val statusBarAlpha: Flow<Float> = lockscreenAlpha

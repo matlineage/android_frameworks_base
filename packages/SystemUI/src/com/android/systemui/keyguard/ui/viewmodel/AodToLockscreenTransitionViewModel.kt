@@ -106,7 +106,8 @@ constructor(shadeInteractor: ShadeInteractor, animationFlow: KeyguardTransitionA
             duration = 167.milliseconds,
             startTime = 67.milliseconds,
             onStep = { it },
-            onCancel = { 0f },
+            onCancel = { 1f },
+            onFinish = { 1f },
         )
 
     val deviceEntryBackgroundViewAlpha: Flow<Float> =

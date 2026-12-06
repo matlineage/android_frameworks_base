@@ -322,6 +322,14 @@ constructor(
      * but then never animated.
      */
     private var launcherPreparedForUnlock = false
+    private var finishKeyguardExitToken: Any? = null
+    private var finishKeyguardExitRunnable: Runnable? = null
+
+    private fun invalidateFinishKeyguardExit(reason: String) {
+        finishKeyguardExitToken = null
+        finishKeyguardExitRunnable?.let { handler.removeCallbacks(it) }
+        finishKeyguardExitRunnable = null
+    }
 
     /**
      * Whether we decided in [prepareForInWindowLauncherAnimations] that we are able to and want to
@@ -777,31 +785,41 @@ constructor(
             fadeOutWallpaper()
         }
 
-        handler.postDelayed(
-            {
-                if (
-                    keyguardViewMediator.get().isShowingAndNotOccluded &&
-                        !keyguardStateController.isKeyguardGoingAway
-                ) {
-                    Log.e(
-                        TAG,
-                        "Finish keyguard exit animation delayed Runnable ran, but we are " +
-                            "showing and not going away.",
-                    )
-                    return@postDelayed
-                }
+        invalidateFinishKeyguardExit("schedule")
+        val token = Any()
+        finishKeyguardExitToken = token
+        val runnable = Runnable {
+            if (token !== finishKeyguardExitToken) {
+                return@Runnable
+            }
+            if (
+                keyguardViewMediator.get().isShowingAndNotOccluded &&
+                    !keyguardStateController.isKeyguardGoingAway
+            ) {
+                Log.e(
+                    TAG,
+                    "Finish keyguard exit animation delayed Runnable ran, but we are " +
+                        "showing and not going away.",
+                )
+                invalidateFinishKeyguardExit("stale-state")
+                keyguardViewMediator
+                    .get()
+                    .exitKeyguardAndFinishSurfaceBehindRemoteAnimation(true /* cancelled */)
+                return@Runnable
+            }
 
-                if (openingWallpapers?.isNotEmpty() == true) {
-                    fadeInWallpaper()
-                    hideKeyguardViewAfterRemoteAnimation()
-                } else {
-                    keyguardViewMediator
-                        .get()
-                        .exitKeyguardAndFinishSurfaceBehindRemoteAnimation(false /* cancelled */)
-                }
-            },
-            CANNED_UNLOCK_START_DELAY_MS,
-        )
+            invalidateFinishKeyguardExit("run")
+            if (openingWallpapers?.isNotEmpty() == true) {
+                fadeInWallpaper()
+                hideKeyguardViewAfterRemoteAnimation()
+            } else {
+                keyguardViewMediator
+                    .get()
+                    .exitKeyguardAndFinishSurfaceBehindRemoteAnimation(false /* cancelled */)
+            }
+        }
+        finishKeyguardExitRunnable = runnable
+        handler.postDelayed(runnable, CANNED_UNLOCK_START_DELAY_MS)
     }
 
     /**
@@ -1070,6 +1088,7 @@ constructor(
      */
     fun notifyFinishedKeyguardExitAnimation(showKeyguard: Boolean) {
         // Cancel any pending actions.
+        invalidateFinishKeyguardExit("finished")
         handler.removeCallbacksAndMessages(null)
 
         // The lockscreen surface is gone, so it is now safe to re-show the smartspace.

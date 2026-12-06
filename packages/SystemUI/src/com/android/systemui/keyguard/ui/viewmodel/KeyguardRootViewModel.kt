@@ -91,7 +91,7 @@ constructor(
     private val dozeParameters: DozeParameters,
     private val keyguardInteractor: KeyguardInteractor,
     communalInteractor: CommunalInteractor,
-    keyguardTransitionInteractor: KeyguardTransitionInteractor,
+    private val keyguardTransitionInteractor: KeyguardTransitionInteractor,
     private val notificationsKeyguardInteractor: NotificationsKeyguardInteractor,
     private val pulseExpansionInteractor: PulseExpansionInteractor,
     notificationShadeWindowModel: NotificationShadeWindowModel,
@@ -322,6 +322,9 @@ constructor(
     fun alpha(viewState: ViewStateAccessor): Flow<Float> {
         return combine(
                 hideKeyguard,
+                keyguardTransitionInteractor.isFinishedIn(LOCKSCREEN),
+                keyguardTransitionInteractor.isInTransition,
+                alphaOnShadeExpansion,
                 // The transitions are mutually exclusive, so they are safe to merge to get the last
                 // value emitted by any of them. Do not add flows that cannot make this guarantee.
                 merge(
@@ -376,11 +379,13 @@ constructor(
                         toDozingEndStateTransitionViewModel.lockscreenAlpha,
                     )
                     .onStart { emit(0f) },
-            ) { hideKeyguard, alpha ->
-                if (hideKeyguard) {
-                    0f
-                } else {
-                    alpha
+            ) { hideKeyguard, isFinishedInLockscreen, isInTransition, shadeExpansionAlpha, alpha ->
+                when {
+                    hideKeyguard -> 0f
+                    // Settled, visible lockscreen: stale transition emissions must not hide it.
+                    // Preserve shade expansion dimming when active.
+                    isFinishedInLockscreen && !isInTransition && shadeExpansionAlpha >= 1f -> 1f
+                    else -> alpha.coerceIn(0f, 1f)
                 }
             }
             .distinctUntilChanged()

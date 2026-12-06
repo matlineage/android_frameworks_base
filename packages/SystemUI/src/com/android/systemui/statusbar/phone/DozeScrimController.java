@@ -41,6 +41,8 @@ public class DozeScrimController implements StateListener {
     private boolean mDozing;
     private DozeHost.PulseCallback mPulseCallback;
     private int mPulseReason;
+    private long mPulseToken;
+    private long mScheduledPulseToken;
 
     private final ScrimController.Callback mScrimCallback = new ScrimController.Callback() {
         @Override
@@ -71,6 +73,9 @@ public class DozeScrimController implements StateListener {
             // Dock also controls the time out by self.
             if (mPulseReason != DozeLog.PULSE_REASON_NOTIFICATION
                     && mPulseReason != DozeLog.PULSE_REASON_DOCKING) {
+                mScheduledPulseToken = ++mPulseToken;
+                mHandler.removeCallbacks(mPulseOut);
+                mHandler.removeCallbacks(mPulseOutExtended);
                 mHandler.postDelayed(mPulseOut, mDozeParameters.getPulseVisibleDuration());
                 mHandler.postDelayed(mPulseOutExtended,
                         mDozeParameters.getPulseVisibleDurationExtended());
@@ -144,6 +149,9 @@ public class DozeScrimController implements StateListener {
             // Dock also controls the time out by itself.
             if (mPulseReason != DozeLog.PULSE_REASON_NOTIFICATION
                     && mPulseReason != DozeLog.PULSE_REASON_DOCKING) {
+                mScheduledPulseToken = ++mPulseToken;
+                mHandler.removeCallbacks(mPulseOut);
+                mHandler.removeCallbacks(mPulseOutExtended);
                 mHandler.postDelayed(mPulseOut, mDozeParameters.getPulseVisibleDuration());
                 mHandler.postDelayed(mPulseOutExtended,
                         mDozeParameters.getPulseVisibleDurationExtended());
@@ -152,6 +160,8 @@ public class DozeScrimController implements StateListener {
     }
 
     public void pulseOutNow() {
+        // Allow explicit pulse-out for the active pulse; stale delayed callbacks stay no-ops.
+        mScheduledPulseToken = mPulseToken;
         mPulseOut.run();
     }
 
@@ -171,6 +181,7 @@ public class DozeScrimController implements StateListener {
      * When pulsing, cancel any timeouts that would take you out of the pulsing state.
      */
     public void cancelPendingPulseTimeout() {
+        mPulseToken++;
         mHandler.removeCallbacks(mPulseOut);
         mHandler.removeCallbacks(mPulseOutExtended);
     }
@@ -178,13 +189,19 @@ public class DozeScrimController implements StateListener {
     private void cancelPulsing() {
         if (mPulseCallback != null) {
             mDozeLog.tracePulseEvent("cancel", mDozing, mPulseReason);
-            mHandler.removeCallbacks(mPulseOut);
-            mHandler.removeCallbacks(mPulseOutExtended);
+        }
+        mPulseToken++;
+        mHandler.removeCallbacks(mPulseOut);
+        mHandler.removeCallbacks(mPulseOutExtended);
+        if (mPulseCallback != null) {
             pulseFinished();
         }
     }
 
     private void pulseFinished() {
+        mPulseToken++;
+        mHandler.removeCallbacks(mPulseOut);
+        mHandler.removeCallbacks(mPulseOutExtended);
         if (mPulseCallback != null) {
             mDozeLog.tracePulseFinish();
             mPulseCallback.onPulseFinished();
@@ -195,6 +212,9 @@ public class DozeScrimController implements StateListener {
     private final Runnable mPulseOutExtended = new Runnable() {
         @Override
         public void run() {
+            if (mScheduledPulseToken != mPulseToken) {
+                return;
+            }
             mHandler.removeCallbacks(mPulseOut);
             mPulseOut.run();
         }
@@ -203,10 +223,15 @@ public class DozeScrimController implements StateListener {
     private final Runnable mPulseOut = new Runnable() {
         @Override
         public void run() {
+            if (mScheduledPulseToken != mPulseToken) {
+                return;
+            }
             mHandler.removeCallbacks(mPulseOut);
             mHandler.removeCallbacks(mPulseOutExtended);
             mDozeLog.tracePulseEvent("out", mDozing, mPulseReason);
-            if (!mDozing) return;
+            if (!mDozing || mPulseCallback == null) {
+                return;
+            }
             pulseFinished();
         }
     };

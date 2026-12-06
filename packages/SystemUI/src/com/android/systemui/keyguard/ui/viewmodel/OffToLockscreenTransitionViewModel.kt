@@ -48,6 +48,8 @@ constructor(animationFlow: KeyguardTransitionAnimationFlow) : DeviceEntryIconTra
             duration = alphaDuration,
             interpolator = EMPHASIZED_ACCELERATE,
             onStep = { it },
+            onFinish = { 1f },
+            onCancel = { 1f },
         )
 
     val shortcutsAlpha: Flow<Float> = lockscreenAlpha

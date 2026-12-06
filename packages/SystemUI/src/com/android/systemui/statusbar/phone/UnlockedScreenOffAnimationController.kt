@@ -116,9 +116,40 @@ constructor(
     // FrameCallback used to delay starting the light reveal animation until the next frame
     private val startLightRevealCallback =
         namedRunnable("startLightReveal") {
+            if (!canStartLightReveal()) {
+                return@namedRunnable
+            }
             lightRevealAnimationPlaying = true
             lightRevealAnimator.start()
         }
+
+    private var showAodUiRunnable: Runnable? = null
+    private var screenOffAnimationToken: Any? = null
+
+    private fun invalidateScreenOffAnimation(reason: String) {
+        screenOffAnimationToken = null
+        shouldAnimateInKeyguard = false
+        DejankUtils.removeCallbacks(startLightRevealCallback)
+        showAodUiRunnable?.let { handler.removeCallbacks(it) }
+        showAodUiRunnable = null
+    }
+
+    private fun canStartLightReveal(): Boolean {
+        return screenOffAnimationToken != null &&
+            decidedToAnimateGoingToSleep == true &&
+            shouldAnimateInKeyguard &&
+            !powerManager.isInteractive(Display.DEFAULT_DISPLAY) &&
+            shouldPlayUnlockedScreenOffAnimation()
+    }
+
+    private fun canShowAodUi(token: Any?): Boolean {
+        return token != null &&
+            token === screenOffAnimationToken &&
+            decidedToAnimateGoingToSleep == true &&
+            shouldAnimateInKeyguard &&
+            !powerManager.isInteractive(Display.DEFAULT_DISPLAY) &&
+            shouldPlayUnlockedScreenOffAnimation()
+    }
 
     private val animatorDurationScaleObserver =
         object : ContentObserver(null) {
@@ -159,13 +190,12 @@ constructor(
         // Waking up, so reset this flag.
         decidedToAnimateGoingToSleep = null
 
-        shouldAnimateInKeyguard = false
-        DejankUtils.removeCallbacks(startLightRevealCallback)
+        invalidateScreenOffAnimation("started-waking-up")
         lightRevealAnimator.cancel()
-        handler.removeCallbacksAndMessages(null)
     }
 
     override fun onFinishedWakingUp() {
+        invalidateScreenOffAnimation("finished-waking-up")
         // If we can't control the screen off animation, we shouldn't mess with the
         // CentralSurfaces's keyguard state unnecessarily.
         if (dozeParameters.get().canControlUnlockedScreenOff()) {
@@ -182,7 +212,11 @@ constructor(
 
     override fun startAnimation(): Boolean {
         if (shouldPlayUnlockedScreenOffAnimation()) {
+            showAodUiRunnable?.let { handler.removeCallbacks(it) }
+            DejankUtils.removeCallbacks(startLightRevealCallback)
             decidedToAnimateGoingToSleep = true
+            val token = Any()
+            screenOffAnimationToken = token
 
             shouldAnimateInKeyguard = !dozeParameters.get().isMinModeActive()
             if (shouldAnimateInKeyguard) {
@@ -198,26 +232,24 @@ constructor(
             // chance of missing the first frame, so to mitigate this we should start the animation
             // on the next frame.
             DejankUtils.postAfterTraversal(startLightRevealCallback)
-            handler.postDelayed(
-                {
-                    // Only run this callback if the device is sleeping (not interactive). This
-                    // callback is removed in onStartedWakingUp, but since that event is
-                    // asynchronously dispatched, a race condition could make it possible for this
-                    // callback to be run as the device is waking up. That results in the AOD UI
-                    // being shown while we wake up, with unpredictable consequences.
-                    if (
-                        !powerManager.isInteractive(Display.DEFAULT_DISPLAY) &&
-                            shouldAnimateInKeyguard
-                    ) {
-                        shadeLockscreenInteractorLazy.get().showAodUi()
+
+            val showAodUiRunnable =
+                namedRunnable("showAodUiAfterScreenOff") {
+                    if (!canShowAodUi(token)) {
+                        return@namedRunnable
                     }
-                },
+                    shadeLockscreenInteractorLazy.get().showAodUi()
+                }
+            this.showAodUiRunnable = showAodUiRunnable
+            handler.postDelayed(
+                showAodUiRunnable,
                 (ANIMATE_IN_KEYGUARD_DELAY * animatorDurationScale).toLong(),
             )
 
             return true
         } else {
             decidedToAnimateGoingToSleep = false
+            invalidateScreenOffAnimation("startAnimation-not-allowed")
             return false
         }
     }

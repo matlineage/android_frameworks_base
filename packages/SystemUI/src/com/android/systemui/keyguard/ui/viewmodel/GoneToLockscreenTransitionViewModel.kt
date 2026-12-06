@@ -42,7 +42,12 @@ constructor(animationFlow: KeyguardTransitionAnimationFlow) : DeviceEntryIconTra
             .setupWithoutSceneContainer(edge = Edge.create(from = GONE, to = LOCKSCREEN))
 
     val shortcutsAlpha: Flow<Float> =
-        transitionAnimation.sharedFlow(duration = 250.milliseconds, onStep = { it })
+        transitionAnimation.sharedFlow(
+            duration = 250.milliseconds,
+            onStep = { it },
+            onFinish = { 1f },
+            onCancel = { 1f },
+        )
 
     val lockscreenAlpha: Flow<Float> = shortcutsAlpha
 

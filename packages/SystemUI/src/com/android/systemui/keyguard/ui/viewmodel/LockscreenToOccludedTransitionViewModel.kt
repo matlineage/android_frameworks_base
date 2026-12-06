@@ -103,6 +103,7 @@ constructor(
         transitionAnimation.sharedFlowWithShade(
             duration = 250.milliseconds,
             onStep = { step, isShadeExpanded -> if (isShadeExpanded) 0f else 1f - step },
-            onCancel = { 0f },
+            onFinish = { 0f },
+            onCancel = { 1f },
         )
 }

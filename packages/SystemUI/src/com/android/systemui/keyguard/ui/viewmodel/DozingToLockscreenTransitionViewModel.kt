@@ -50,7 +50,8 @@ constructor(
         transitionAnimation.sharedFlow(
             duration = 150.milliseconds,
             onStep = { it },
-            onCancel = { 0f },
+            onFinish = { 1f },
+            onCancel = { 1f },
         )
 
     // Show immediately to avoid what can appear to be a flicker on device wakeup
@@ -63,6 +64,8 @@ constructor(
             duration = FromDozingTransitionInteractor.TO_LOCKSCREEN_DURATION,
             onStart = { startAlpha = viewState.alpha() },
             onStep = { MathUtils.lerp(startAlpha, 1f, it) },
+            onFinish = { 1f },
+            onCancel = { 1f },
         )
     }
 

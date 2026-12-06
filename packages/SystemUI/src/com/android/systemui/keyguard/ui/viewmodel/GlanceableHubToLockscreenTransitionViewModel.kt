@@ -118,7 +118,7 @@ constructor(
                         }
                     },
                     onFinish = { 1f },
-                    onCancel = { 0f },
+                    onCancel = { 1f },
                     name = "GLANCEABLE_HUB->LOCKSCREEN: keyguardAlpha",
                 )
             }

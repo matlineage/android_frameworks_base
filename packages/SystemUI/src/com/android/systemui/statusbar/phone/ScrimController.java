@@ -291,6 +291,7 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
     // Scrim blanking callbacks
     private Runnable mPendingFrameCallback;
     private Runnable mBlankingTransitionRunnable;
+    private long mBlankingTransitionToken;
 
     private final WakeLock mWakeLock;
     private boolean mWakeLockHeld;
@@ -687,7 +688,8 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
             mScrimBehind.removeCallbacks(mPendingFrameCallback);
             mPendingFrameCallback = null;
         }
-        if (mHandler.hasCallbacks(mBlankingTransitionRunnable)) {
+        if (mBlankingTransitionRunnable != null) {
+            mBlankingTransitionToken++;
             mHandler.removeCallbacks(mBlankingTransitionRunnable);
             mBlankingTransitionRunnable = null;
         }
@@ -1633,9 +1635,16 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
                 mScreenBlankingCallbackCalled = true;
             }
 
+            final long blankingToken = ++mBlankingTransitionToken;
             mBlankingTransitionRunnable = () -> {
+                if (blankingToken != mBlankingTransitionToken) {
+                    return;
+                }
                 mBlankingTransitionRunnable = null;
                 mPendingFrameCallback = null;
+                if (!mBlankScreen) {
+                    return;
+                }
                 mBlankScreen = false;
                 // Try again.
                 updateScrims();
@@ -1751,7 +1760,11 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
         if (mHandler.hasCallbacks(mBlankingTransitionRunnable)) {
             debugLog("Shorter blanking because screen turned on. All good.");
             mHandler.removeCallbacks(mBlankingTransitionRunnable);
-            mBlankingTransitionRunnable.run();
+            final Runnable runnable = mBlankingTransitionRunnable;
+            mBlankingTransitionRunnable = null;
+            if (runnable != null) {
+                runnable.run();
+            }
         }
     }
 

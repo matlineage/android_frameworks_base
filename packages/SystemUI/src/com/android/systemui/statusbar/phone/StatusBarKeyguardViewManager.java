@@ -1339,8 +1339,11 @@ public class StatusBarKeyguardViewManager implements RemoteInputController.Callb
     }
 
     public void onKeyguardFadedAway() {
-        mNotificationContainer.postDelayed(() -> mNotificationShadeWindowController
-                        .setKeyguardFadingAway(false), 100);
+        mNotificationContainer.postDelayed(() -> {
+            if (!mKeyguardStateController.isKeyguardFadingAway()) {
+                mNotificationShadeWindowController.setKeyguardFadingAway(false);
+            }
+        }, 100);
         mShadeLockscreenInteractor.resetViewGroupFade();
         mCentralSurfaces.finishKeyguardFadingAway();
         mBiometricUnlockController.finishKeyguardFadingAway();
@@ -1485,6 +1488,9 @@ public class StatusBarKeyguardViewManager implements RemoteInputController.Callb
         @Override
         public void run() {
             SceneContainerFlag.assertInLegacyMode();
+            if (!isNavBarVisible() || SceneContainerFlag.isEnabled()) {
+                return;
+            }
             NavigationBarView view = mCentralSurfaces.getNavigationBarView();
             if (view != null) {
                 view.setVisibility(View.VISIBLE);

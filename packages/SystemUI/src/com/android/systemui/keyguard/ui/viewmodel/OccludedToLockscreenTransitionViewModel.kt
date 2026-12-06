@@ -88,7 +88,8 @@ constructor(
         transitionAnimation.sharedFlow(
             duration = 250.milliseconds,
             onStep = { it },
-            onCancel = { 0f },
+            onFinish = { 1f },
+            onCancel = { 1f },
         )
 
     /** Lockscreen views alpha */
@@ -98,6 +99,8 @@ constructor(
                 startTime = 233.milliseconds,
                 duration = 250.milliseconds,
                 onStep = { it },
+                onFinish = { 1f },
+                onCancel = { 1f },
             ),
             // Required to fix a bug where the shade expands while lockscreenAlpha=1f, due to a call
             // to setOccluded(false) triggering a reset() call in KeyguardViewMediator. The
@@ -140,6 +143,7 @@ constructor(
             startTime = 233.milliseconds,
             duration = 250.milliseconds,
             onStep = { it },
+            onFinish = { 1f },
             onCancel = { 1f },
         )
 }

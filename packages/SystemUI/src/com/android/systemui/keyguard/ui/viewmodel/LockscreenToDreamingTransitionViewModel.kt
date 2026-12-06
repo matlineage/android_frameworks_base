@@ -65,6 +65,8 @@ constructor(animationFlow: KeyguardTransitionAnimationFlow) : DeviceEntryIconTra
         transitionAnimation.sharedFlowWithShade(
             duration = 250.milliseconds,
             onStep = { step, isShadeExpanded -> if (isShadeExpanded) 0f else 1f - step },
+            onFinish = { 0f },
+            onCancel = { 1f },
         )
 
     val shortcutsAlpha: Flow<Float> =
@@ -79,7 +81,8 @@ constructor(animationFlow: KeyguardTransitionAnimationFlow) : DeviceEntryIconTra
         transitionAnimation.sharedFlowWithShade(
             duration = 250.milliseconds,
             onStep = { step, isShadeExpanded -> if (isShadeExpanded) 0f else 1f - step },
-            onCancel = { 0f },
+            onFinish = { 0f },
+            onCancel = { 1f },
         )
 
     // Fade out behind scrim as it's on top of the dream.

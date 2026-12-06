@@ -50,6 +50,8 @@ constructor(
             duration = 250.milliseconds,
             onStart = { startAlpha = viewState.alpha() },
             onStep = { MathUtils.lerp(startAlpha, 1f, it) },
+            onFinish = { 1f },
+            onCancel = { 1f },
         )
     }
 

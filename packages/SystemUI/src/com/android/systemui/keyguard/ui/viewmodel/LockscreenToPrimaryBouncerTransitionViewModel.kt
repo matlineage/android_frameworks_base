@@ -58,6 +58,7 @@ constructor(private val blurConfig: BlurConfig, animationFlow: KeyguardTransitio
             // Rapid swipes to bouncer, and may end up skipping intermediate values that would've
             // caused a complete fade out of lockscreen elements. Ensure it goes to 0f.
             onFinish = { 0f },
+            onCancel = { 1f },
         )
 
     fun lockscreenAlpha(viewState: ViewStateAccessor): Flow<Float> {
@@ -76,6 +77,7 @@ constructor(private val blurConfig: BlurConfig, animationFlow: KeyguardTransitio
                 // would've caused a complete fade out of lockscreen elements. Ensure it goes to
                 // 0f.
                 onFinish = { 0f },
+                onCancel = { 1f },
             )
         }
     }
@@ -106,8 +108,8 @@ constructor(private val blurConfig: BlurConfig, animationFlow: KeyguardTransitio
         transitionAnimation.sharedFlowWithShade(
             duration = 250.milliseconds,
             onStep = { step, isShadeExpanded -> if (isShadeExpanded) 0f else 1f - step },
-            onCancel = { 0f },
             onFinish = { 0f },
+            onCancel = { 1f },
         )
 
     override val windowBlurRadius: Flow<Float> =

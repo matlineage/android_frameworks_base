@@ -79,6 +79,8 @@ constructor(
                     isQsExpanded = shadeInteractor.isQsExpanded.value
                 },
                 onStep = { if (isQsExpanded) null else MathUtils.lerp(currentAlpha, 1f, it) },
+                onFinish = { 1f },
+                onCancel = { 1f },
             )
         }
     }

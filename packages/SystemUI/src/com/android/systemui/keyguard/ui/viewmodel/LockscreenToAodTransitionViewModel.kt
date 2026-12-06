@@ -63,8 +63,8 @@ constructor(
         transitionAnimation.sharedFlowWithShade(
             duration = 300.milliseconds,
             onStep = { step, isShadeExpanded -> if (isShadeExpanded) 0f else 1 - step },
-            onCancel = { 0f },
             onFinish = { 0f },
+            onCancel = { 1f },
         )
 
     val shortcutsAlpha: Flow<Float> =
@@ -82,6 +82,8 @@ constructor(
                 duration = 500.milliseconds,
                 onStart = { startAlpha = viewState.alpha() },
                 onStep = { MathUtils.lerp(startAlpha, 1f, it) },
+                onFinish = { 1f },
+                onCancel = { 1f },
             )
             .transform { alpha ->
                 val wakefulness = powerInteractor.detailedWakefulness.value

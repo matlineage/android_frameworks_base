@@ -548,14 +548,22 @@ public final class NotificationPanelViewController implements
     /** Whether an instant expand request is currently pending and we are waiting for layout. */
     private boolean mInstantExpanding;
     private boolean mAnimateAfterExpanding;
+    private ViewTreeObserver.OnGlobalLayoutListener mInstantExpandLayoutListener;
+    private long mInstantExpandToken;
+    private int mInstantExpandRequestBarState = -1;
+    private boolean mInstantExpandRequestGoingToFullShade;
+    private boolean mInstantExpandAppliedStaleGuard;
     private boolean mIsFlinging;
     private String mViewName;
     private float mInitialExpandY;
     private float mInitialExpandX;
     private boolean mTouchDisabled;
     private boolean mInitialTouchFromKeyguard;
-    /** Speed-up factor to be used when {@link #mFlingCollapseRunnable} runs the next time. */
+    /** Speed-up factor to be used when the delayed fling-collapse runnable runs next. */
     private float mNextCollapseSpeedUpFactor = 1.0f;
+    private long mFlingCollapseToken;
+    private Runnable mFlingCollapseRunnable;
+    private Runnable mUnlockCollapseRunnable;
     private boolean mGestureWaitForTouchSlop;
     private boolean mIgnoreXTouchSlop;
     private boolean mExpandLatencyTracking;
@@ -568,8 +576,6 @@ public final class NotificationPanelViewController implements
     private final PowerInteractor mPowerInteractor;
     private final CoroutineDispatcher mMainDispatcher;
     private final SplitShadeStateController mSplitShadeStateController;
-    private final Runnable mFlingCollapseRunnable = () -> fling(0, false /* expand */,
-            mNextCollapseSpeedUpFactor, false /* expandBecauseOfFalsing */);
     private final Runnable mHeadsUpExistenceChangedRunnable = () -> {
         setHeadsUpAnimatingAway(false);
         updateExpansionAndVisibility();
@@ -898,9 +904,17 @@ public final class NotificationPanelViewController implements
                 instantCollapse();
             } else {
                 mView.animate().cancel();
-                mView.postDelayed(() -> {
+                if (mUnlockCollapseRunnable != null) {
+                    mView.removeCallbacks(mUnlockCollapseRunnable);
+                }
+                mUnlockCollapseRunnable = () -> {
+                    mUnlockCollapseRunnable = null;
+                    if (isTracking() || mInstantExpanding) {
+                        return;
+                    }
                     instantCollapse();
-                }, unlockAnimationStartDelay);
+                };
+                mView.postDelayed(mUnlockCollapseRunnable, unlockAnimationStartDelay);
             }
         }
     }
@@ -1317,6 +1331,7 @@ public final class NotificationPanelViewController implements
         if (!canBeCollapsed()) {
             return;
         }
+        mInstantExpandAppliedStaleGuard = false;
 
         if (mQsController.getExpanded()) {
             mQsController.setExpandImmediate(true);
@@ -1332,6 +1347,20 @@ public final class NotificationPanelViewController implements
             mUpdateFlingOnLayout = false;
             if (delayed) {
                 mNextCollapseSpeedUpFactor = speedUpFactor;
+                mFlingCollapseToken++;
+                final long token = mFlingCollapseToken;
+                final float collapseSpeedUpFactor = speedUpFactor;
+                mFlingCollapseRunnable = () -> {
+                    if (token != mFlingCollapseToken) {
+                        return;
+                    }
+                    if (!canBeCollapsed() || isTracking() || mInstantExpanding
+                            || mStatusBarStateController.goingToFullShade()) {
+                        return;
+                    }
+                    fling(0, false /* expand */, collapseSpeedUpFactor,
+                            false /* expandBecauseOfFalsing */);
+                };
                 this.mView.postDelayed(mFlingCollapseRunnable, 120);
             } else {
                 fling(0, false /* expand */, speedUpFactor, false /* expandBecauseOfFalsing */);
@@ -2008,7 +2037,11 @@ public final class NotificationPanelViewController implements
         mMediaHierarchyManager.setCollapsingShadeFromQS(false);
         mMediaHierarchyManager.setQsExpanded(mQsController.getExpanded());
         if (isFullyCollapsed()) {
-            DejankUtils.postAfterTraversal(() -> setListening(false));
+            DejankUtils.postAfterTraversal(() -> {
+                if (isFullyCollapsed() && !mInstantExpanding) {
+                    setListening(false);
+                }
+            });
 
             // Workaround b/22639032: Make sure we invalidate something because else RenderThread
             // thinks we are actually drawing a frame put in reality we don't, so RT doesn't go
@@ -2043,10 +2076,17 @@ public final class NotificationPanelViewController implements
 
     public void expand(boolean animate) {
         if (isFullyCollapsed() || isCollapsing()) {
+            cancelPendingInstantExpand("expand/restart");
+            abortAnimations();
+            final long token = mInstantExpandToken;
+            final int requestBarState = mBarState;
+            final boolean requestGoingToFullShade = mStatusBarStateController.goingToFullShade();
             mInstantExpanding = true;
             mAnimateAfterExpanding = animate;
             mUpdateFlingOnLayout = false;
-            abortAnimations();
+            mInstantExpandRequestBarState = requestBarState;
+            mInstantExpandRequestGoingToFullShade = requestGoingToFullShade;
+            mInstantExpandAppliedStaleGuard = false;
             if (isTracking()) {
                 // The panel is expanded after this call.
                 onTrackingStopped(true /* expands */);
@@ -2057,30 +2097,79 @@ public final class NotificationPanelViewController implements
             updateExpansionAndVisibility();
             // Wait for window manager to pickup the change, so we know the maximum height of the
             // panel then.
-            this.mView.getViewTreeObserver().addOnGlobalLayoutListener(
+            final ViewTreeObserver.OnGlobalLayoutListener listener =
                     new ViewTreeObserver.OnGlobalLayoutListener() {
                         @Override
                         public void onGlobalLayout() {
-                            if (!mInstantExpanding) {
-                                mView.getViewTreeObserver().removeOnGlobalLayoutListener(
-                                        this);
+                            if (mInstantExpandLayoutListener != this || mInstantExpandToken != token) {
+                                if (mView.getViewTreeObserver().isAlive()) {
+                                    mView.getViewTreeObserver().removeOnGlobalLayoutListener(
+                                            this);
+                                }
                                 return;
                             }
-                            if (mNotificationShadeWindowController.getWindowRootView()
-                                    .isVisibleToUser()) {
-                                mView.getViewTreeObserver().removeOnGlobalLayoutListener(
-                                        this);
-                                if (mAnimateAfterExpanding) {
-                                    notifyExpandingStarted();
-                                    mQsController.beginJankMonitoring(isFullyCollapsed());
-                                    fling(0  /* expand */);
-                                } else {
-                                    setExpandedFraction(1f);
+                            if (!mInstantExpanding) {
+                                cancelPendingInstantExpand("stale-layout-not-expanding");
+                                return;
+                            }
+                            if (!mView.isAttachedToWindow()
+                                    || !mNotificationShadeWindowController.getWindowRootView()
+                                            .isVisibleToUser()) {
+                                // Keep waiting for a layout while the pending request is still
+                                // valid and the window is not yet visible.
+                                return;
+                            }
+                            if (mBarState == KEYGUARD
+                                    && !mStatusBarStateController.goingToFullShade()) {
+                                // Stale deferred expand: keyguard is active again and this was
+                                // not a full-shade transition. Do not force expansion.
+                                cancelPendingInstantExpand(
+                                        "stale-layout-keyguard-not-goingToFullShade");
+                                return;
+                            }
+                            if (requestGoingToFullShade) {
+                                // Full-shade intent must still be valid at apply time.
+                                // Allow completed full-shade end state (SHADE), but reject dropped
+                                // transitions (e.g. SHADE_LOCKED/KEYGUARD without goingToFullShade).
+                                if (!mStatusBarStateController.goingToFullShade()
+                                        && mBarState != SHADE) {
+                                    cancelPendingInstantExpand(
+                                            "stale-layout-fullshade-intent-lost");
+                                    return;
                                 }
-                                mInstantExpanding = false;
+                            } else {
+                                // Non-full-shade instant expand is only valid while still in a
+                                // compatible shade state and not entering/leaving keyguard/doze.
+                                if (mBarState != SHADE && mBarState != SHADE_LOCKED) {
+                                    cancelPendingInstantExpand(
+                                            "stale-layout-shade-intent-state-mismatch");
+                                    return;
+                                }
+                                if (mStatusBarStateController.goingToFullShade()) {
+                                    cancelPendingInstantExpand(
+                                            "stale-layout-shade-intent-goingToFullShade");
+                                    return;
+                                }
+                                if (mStatusBarStateController.isDozing()) {
+                                    cancelPendingInstantExpand(
+                                            "stale-layout-shade-intent-dozing");
+                                    return;
+                                }
+                            }
+                            final boolean animateAfterExpanding = mAnimateAfterExpanding;
+                            mInstantExpandAppliedStaleGuard = true;
+                            clearPendingInstantExpand("layout-apply");
+                            if (animateAfterExpanding) {
+                                notifyExpandingStarted();
+                                mQsController.beginJankMonitoring(isFullyCollapsed());
+                                fling(0  /* expand */);
+                            } else {
+                                setExpandedFraction(1f);
                             }
                         }
-                    });
+                    };
+            mInstantExpandLayoutListener = listener;
+            this.mView.getViewTreeObserver().addOnGlobalLayoutListener(listener);
             // Make sure a layout really happens.
             this.mView.requestLayout();
         }
@@ -2120,6 +2209,11 @@ public final class NotificationPanelViewController implements
 
     private void onTrackingStarted() {
         endClosing();
+        cancelPendingInstantExpand("tracking-started");
+        if (mUnlockCollapseRunnable != null) {
+            mView.removeCallbacks(mUnlockCollapseRunnable);
+            mUnlockCollapseRunnable = null;
+        }
         mShadeRepository.setLegacyShadeTracking(true);
         if (mTrackingStartedListener != null) {
             mTrackingStartedListener.onTrackingStarted();
@@ -2446,6 +2540,7 @@ public final class NotificationPanelViewController implements
         mStatusBarStateController.setAndInstrumentDozeAmount(mView, dozeAmount, animate);
 
         updateKeyguardStatusViewAlignment();
+        resetStaleInstantExpandIfNeeded("setDozing");
     }
 
     @Override
@@ -2908,6 +3003,7 @@ public final class NotificationPanelViewController implements
     /** Called when a MotionEvent is about to trigger Shade expansion. */
     private void startExpandMotion(float newX, float newY, boolean startTracking,
             float expandedHeight) {
+        mInstantExpandAppliedStaleGuard = false;
         if (Flags.bouncerUiRevamp()) {
             mWindowRootViewBlurInteractor.setTrackingShadeMotion(true);
         }
@@ -2984,6 +3080,8 @@ public final class NotificationPanelViewController implements
                             : (mKeyguardStateController.canDismissLockScreen()
                                     ? UNLOCK : BOUNCER_UNLOCK);
 
+            // User gesture is taking over; stale deferred-expand marker is no longer relevant.
+            mInstantExpandAppliedStaleGuard = false;
             // don't fling while in keyguard to avoid jump in shade expand animation;
             // touch has been intercepted already so flinging here is redundant
             if (mBarState == KEYGUARD && mExpandedFraction >= 1.0) {
@@ -3211,20 +3309,90 @@ public final class NotificationPanelViewController implements
     }
 
     public void instantCollapse() {
+        mInstantExpandAppliedStaleGuard = false;
         abortAnimations();
         setExpandedFraction(0f);
         if (mExpanding) {
             notifyExpandingFinished();
         }
         if (mInstantExpanding) {
-            mInstantExpanding = false;
+            cancelPendingInstantExpand("instantCollapse");
             updateExpansionAndVisibility();
         }
     }
 
     private void abortAnimations() {
         cancelHeightAnimator();
-        mView.removeCallbacks(mFlingCollapseRunnable);
+        mFlingCollapseToken++;
+        if (mFlingCollapseRunnable != null) {
+            mView.removeCallbacks(mFlingCollapseRunnable);
+            mFlingCollapseRunnable = null;
+        }
+        if (mUnlockCollapseRunnable != null) {
+            mView.removeCallbacks(mUnlockCollapseRunnable);
+            mUnlockCollapseRunnable = null;
+        }
+    }
+
+    private void clearPendingInstantExpand(String reason) {
+        final boolean hadPending = mInstantExpanding || mAnimateAfterExpanding
+                || mUpdateFlingOnLayout || mInstantExpandLayoutListener != null;
+        if (mInstantExpandLayoutListener != null) {
+            if (mView.getViewTreeObserver().isAlive()) {
+                mView.getViewTreeObserver().removeOnGlobalLayoutListener(
+                        mInstantExpandLayoutListener);
+            }
+            mInstantExpandLayoutListener = null;
+        }
+        if (hadPending) {
+            mShadeLog.d("clearPendingInstantExpand: " + reason
+                    + " mInstantExpanding=" + mInstantExpanding
+                    + " mBarState=" + StatusBarState.toString(mBarState)
+                    + " reqBarState=" + (mInstantExpandRequestBarState == -1 ? "none"
+                            : StatusBarState.toString(mInstantExpandRequestBarState))
+                    + " reqGoingToFullShade=" + mInstantExpandRequestGoingToFullShade
+                    + " goingToFullShade=" + mStatusBarStateController.goingToFullShade());
+        }
+        mInstantExpanding = false;
+        mAnimateAfterExpanding = false;
+        mUpdateFlingOnLayout = false;
+        mInstantExpandRequestBarState = -1;
+        mInstantExpandRequestGoingToFullShade = false;
+        mInstantExpandToken++;
+    }
+
+    private void cancelPendingInstantExpand(String reason) {
+        mInstantExpandAppliedStaleGuard = false;
+        clearPendingInstantExpand(reason);
+    }
+
+    private void resetStaleInstantExpandIfNeeded(String reason) {
+        if (!mInstantExpandAppliedStaleGuard) {
+            return;
+        }
+        if (mBarState != KEYGUARD || mStatusBarStateController.goingToFullShade()) {
+            return;
+        }
+        if (isTracking()) {
+            return;
+        }
+        mShadeLog.d("resetStaleInstantExpandIfNeeded: " + reason
+                + " expandedFraction=" + mExpandedFraction
+                + " expandedHeight=" + mExpandedHeight
+                + " collapsing=" + isCollapsing());
+        mInstantExpandAppliedStaleGuard = false;
+        clearPendingInstantExpand(reason);
+        abortAnimations();
+        if (mExpanding) {
+            notifyExpandingFinished();
+        }
+        if (isFullyCollapsed() && !mStatusBarStateController.isDozing()) {
+            // KEYGUARD && !goingToFullShade && !isTracking is already guaranteed here.
+            // Normal keyguard is expanded; restore via existing setter (no hardcoded 0/1).
+            setExpandedHeight(getMaxPanelHeight());
+        }
+        updateExpansionAndVisibility();
+        updatePanelExpanded();
     }
 
     private void setAnimator(ValueAnimator animator) {
@@ -3571,6 +3739,38 @@ public final class NotificationPanelViewController implements
             mBarState = statusBarState;
             mQsController.setBarState(statusBarState);
 
+            if (mInstantExpanding) {
+                if (statusBarState == KEYGUARD && !goingToFullShade) {
+                    // A deferred instant expand is no longer valid once we are back on keyguard
+                    // without a full-shade transition.
+                    cancelPendingInstantExpand("state-changed-to-keyguard-not-goingToFullShade");
+                } else if (mInstantExpandRequestGoingToFullShade && !goingToFullShade
+                        && statusBarState != SHADE) {
+                    // Full-shade intent was cancelled before the deferred expand applied.
+                    // SHADE is the only completed full-shade end state.
+                    cancelPendingInstantExpand("state-changed-fullshade-intent-lost");
+                } else if (!mInstantExpandRequestGoingToFullShade
+                        && (statusBarState != SHADE && statusBarState != SHADE_LOCKED)) {
+                    cancelPendingInstantExpand("state-changed-shade-intent-state-mismatch");
+                } else if (!mInstantExpandRequestGoingToFullShade && goingToFullShade) {
+                    cancelPendingInstantExpand("state-changed-shade-intent-goingToFullShade");
+                }
+            }
+            resetStaleInstantExpandIfNeeded("state-changed-to-keyguard");
+            if (statusBarState == KEYGUARD && !goingToFullShade && !isTracking()
+                    && isFullyCollapsed() && !mStatusBarStateController.isDozing()) {
+                mShadeLog.d("restore-keyguard-expansion: collapsed on keyguard"
+                        + " expandedFraction=" + mExpandedFraction
+                        + " expandedHeight=" + mExpandedHeight);
+                if (mExpanding) {
+                    notifyExpandingFinished();
+                }
+                abortAnimations();
+                setExpandedHeight(getMaxPanelHeight());
+                updateExpansionAndVisibility();
+                updatePanelExpanded();
+            }
+
             boolean fromShadeToKeyguard = statusBarState == KEYGUARD
                     && (oldState == SHADE || oldState == SHADE_LOCKED);
             if (mSplitShadeEnabled && fromShadeToKeyguard) {
@@ -3637,6 +3837,7 @@ public final class NotificationPanelViewController implements
             mInterpolatedDarkAmount = amount;
             mLinearDarkAmount = linearAmount;
             positionClockAndNotifications();
+            resetStaleInstantExpandIfNeeded("doze-amount-changed");
         }
     }
 
@@ -3655,11 +3856,21 @@ public final class NotificationPanelViewController implements
 
     @Override
     public void showAodUi() {
+        if (mCentralSurfaces.isDeviceInteractive()
+                || mBarState == SHADE
+                || mStatusBarStateController.goingToFullShade()) {
+            mShadeLog.d("showAodUi ignored: interactive="
+                    + mCentralSurfaces.isDeviceInteractive()
+                    + " barState=" + StatusBarState.toString(mBarState)
+                    + " goingToFullShade="
+                    + mStatusBarStateController.goingToFullShade());
+            return;
+        }
+        cancelPendingInstantExpand("showAodUi");
         setDozing(true /* dozing */, false /* animate */);
         mStatusBarStateController.setUpcomingState(KEYGUARD);
         mStatusBarStateController.setState(KEYGUARD);
         mStatusBarStateListener.onDozeAmountChanged(1f, 1f);
-        setExpandedFraction(1f);
     }
 
     @Override
@@ -3695,6 +3906,7 @@ public final class NotificationPanelViewController implements
 
         @Override
         public void onViewDetachedFromWindow(View v) {
+            cancelPendingInstantExpand("onViewDetachedFromWindow");
             mContentResolver.unregisterContentObserver(mDoubleTapToSleepObserver);
             mFragmentService.getFragmentHostManager(mView)
                     .removeTagListener(QS.TAG, mQsController.getQsFragmentListener());
@@ -3759,6 +3971,11 @@ public final class NotificationPanelViewController implements
     @Override
     public void cancelPendingCollapse() {
         mView.removeCallbacks(mMaybeHideExpandedRunnable);
+        mFlingCollapseToken++;
+        if (mFlingCollapseRunnable != null) {
+            mView.removeCallbacks(mFlingCollapseRunnable);
+            mFlingCollapseRunnable = null;
+        }
     }
 
     private void onPanelStateChanged(@PanelState int state) {
