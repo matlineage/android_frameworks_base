@@ -188,7 +188,6 @@ public class SpectrumManager {
         mIsRecording = true;
 
         mAudioThread = new Thread(new AudioCaptureRunnable(), "spectrum-audio");
-        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
         mAudioThread.start();
     }
 
@@ -257,6 +256,7 @@ public class SpectrumManager {
     private final class AudioCaptureRunnable implements Runnable {
         @Override
         public void run() {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
             Log.d(TAG, "AudioCaptureRunnable: starting capture thread");
             if (mAudioRecord == null) return;
 

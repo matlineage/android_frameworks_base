@@ -180,6 +180,7 @@ public class TaskbarDelegate implements CommandQueue.Callbacks,
     private Window mSpectrumWindow;
     private FrameLayout mSpectrumHost;
     private boolean mSpectrumWindowAdded;
+    private int mSpectrumRotation = -1;
     private NotificationShadeWindowController mNotificationShadeWindowController;
     private SpectrumView mLockscreenSpectrumView;
     private boolean mLockscreenSpectrumAdded;
@@ -199,7 +200,13 @@ public class TaskbarDelegate implements CommandQueue.Callbacks,
 
                 @Override
                 public void onDisplayChanged(int displayId) {
-                    if (displayId == mDefaultDisplayId) {
+                    if (displayId != mDefaultDisplayId) {
+                        return;
+                    }
+                    // Also called for every refresh rate change, only rotation matters here.
+                    final Display display = mDisplayManager.getDisplay(displayId);
+                    if (display != null && display.getRotation() != mSpectrumRotation) {
+                        mSpectrumRotation = display.getRotation();
                         updateSpectrumState();
                     }
                 }
@@ -549,14 +556,15 @@ public class TaskbarDelegate implements CommandQueue.Callbacks,
             if (mKeyguardShowing) {
                 // While the keyguard is showing the spectrum lives on the lock screen, behind the
                 // keyguard content. The navbar variant must stay off so there is never two at once.
-                stopNavbarSpectrumLocked();
+                // Only detach it, so that a running capture is not restarted on every update.
+                detachSpectrumHost();
                 if (isSpectrumLockscreenEnabled()) {
                     startLockscreenSpectrum();
                 } else {
                     stopLockscreenSpectrumLocked();
                 }
             } else {
-                stopLockscreenSpectrumLocked();
+                detachLockscreenSpectrumHost();
                 if (isSpectrumStatusbarEnabled()
                         && (isWindowVisible() || mTaskbarTransientShowing)) {
                     startNavbarSpectrum();
@@ -772,6 +780,7 @@ public class TaskbarDelegate implements CommandQueue.Callbacks,
      */
     private void startLockscreenSpectrum() {
         if (mNotificationShadeWindowController == null) {
+            stopLockscreenSpectrumLocked();
             return;
         }
         ensureSpectrumManagerCreated();
