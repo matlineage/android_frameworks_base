@@ -26,8 +26,6 @@ import android.net.ConnectivityManager.NetworkCallback
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
-import android.telephony.CellInfo
-import android.telephony.CellSignalStrength
 import android.telephony.CellSignalStrength.SIGNAL_STRENGTH_NONE_OR_UNKNOWN
 import android.telephony.CellSignalStrengthCdma
 import android.telephony.ServiceState
@@ -54,6 +52,7 @@ import com.android.systemui.kairos.State
 import com.android.systemui.kairos.Transactional
 import com.android.systemui.kairos.awaitClose
 import com.android.systemui.kairos.coalescingEvents
+import com.android.systemui.kairos.combine
 import com.android.systemui.kairos.conflatedEvents
 import com.android.systemui.kairos.map
 import com.android.systemui.kairos.mapNotNull
@@ -69,9 +68,12 @@ import com.android.systemui.statusbar.pipeline.mobile.data.model.ResolvedNetwork
 import com.android.systemui.statusbar.pipeline.mobile.data.model.ResolvedNetworkType.DefaultNetworkType
 import com.android.systemui.statusbar.pipeline.mobile.data.model.ResolvedNetworkType.OverrideNetworkType
 import com.android.systemui.statusbar.pipeline.mobile.data.model.ResolvedNetworkType.UnknownNetworkType
+import com.android.systemui.statusbar.pipeline.mobile.data.model.SignalThresholds
 import com.android.systemui.statusbar.pipeline.mobile.data.model.SubscriptionModel
 import com.android.systemui.statusbar.pipeline.mobile.data.model.SystemUiCarrierConfig
+import com.android.systemui.statusbar.pipeline.mobile.data.model.levelToFineLevel
 import com.android.systemui.statusbar.pipeline.mobile.data.model.toDataConnectionType
+import com.android.systemui.statusbar.pipeline.mobile.data.model.toFineLevel
 import com.android.systemui.statusbar.pipeline.mobile.data.model.toNetworkNameModel
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.MobileConnectionRepository.Companion.DEFAULT_NUM_LEVELS
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.MobileConnectionRepositoryKairos
@@ -296,14 +298,23 @@ constructor(
             .holdState(0, nameTag("MobileConnectionRepositoryKairosImpl.satelliteLevel"))
     }
 
+    private val signalThresholds: State<SignalThresholds> = buildState {
+        systemUiCarrierConfig.signalThresholds.toState(
+            nameTag("MobileConnectionRepositoryKairosImpl.signalThresholds")
+        )
+    }
+
     override val primaryFineLevel: State<Int> =
-        signalStrength.map { signalStrengthToFineLevel(it) }
+        combine(signalStrength, signalThresholds) { signalStrength, thresholds ->
+            signalStrength?.toFineLevel(thresholds) ?: 0
+        }
 
     override val cdmaFineLevel: State<Int> =
-        signalStrength.map {
-            it?.getCellSignalStrengths(CellSignalStrengthCdma::class.java)?.firstOrNull()?.dbm?.let(
-                ::dbmToFineLevel
-            ) ?: 0
+        combine(signalStrength, signalThresholds) { signalStrength, thresholds ->
+            signalStrength
+                ?.getCellSignalStrengths(CellSignalStrengthCdma::class.java)
+                ?.firstOrNull()
+                ?.toFineLevel(thresholds) ?: 0
         }
 
     override val satelliteFineLevel: State<Int> = buildState {
@@ -540,45 +551,6 @@ constructor(
                 false,
                 nameTag("MobileConnectionRepositoryKairosImpl.hasPrioritizedNetworkCapabilities"),
             )
-    }
-
-    private fun signalStrengthToFineLevel(signalStrength: SignalStrength?): Int {
-        val primary = signalStrength?.let { primaryCellSignalStrength(it) } ?: return 0
-        return dbmToFineLevel(primary.dbm)
-    }
-
-    private fun primaryCellSignalStrength(signalStrength: SignalStrength): CellSignalStrength? {
-        val strengths = signalStrength.cellSignalStrengths.filter { it.isValid }
-        if (strengths.isEmpty()) return null
-        val primaryLevel = signalStrength.level
-        val priorityOrder =
-            listOf(
-                android.telephony.CellSignalStrengthLte::class.java,
-                android.telephony.CellSignalStrengthNr::class.java,
-                android.telephony.CellSignalStrengthCdma::class.java,
-                android.telephony.CellSignalStrengthTdscdma::class.java,
-                android.telephony.CellSignalStrengthWcdma::class.java,
-                android.telephony.CellSignalStrengthGsm::class.java,
-            )
-        for (clazz in priorityOrder) {
-            val match = strengths.firstOrNull { clazz.isInstance(it) && it.level == primaryLevel }
-            if (match != null) return match
-        }
-        return strengths.firstOrNull { it.level == primaryLevel } ?: strengths.first()
-    }
-
-    private fun dbmToFineLevel(dbm: Int): Int {
-        if (dbm == CellInfo.UNAVAILABLE || dbm == Int.MAX_VALUE || dbm == Int.MIN_VALUE) {
-            return 0
-        }
-        val minDbm = -120
-        val maxDbm = -50
-        return ((dbm - minDbm) * 255 / (maxDbm - minDbm)).coerceIn(0, 255)
-    }
-
-    private fun levelToFineLevel(level: Int): Int {
-        if (level <= 0) return 0
-        return (level * 255 / 4).coerceIn(0, 255)
     }
 
     @AssistedFactory

@@ -17,6 +17,7 @@
 package com.android.systemui.statusbar.pipeline.shared.ui.drawable
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Paint
@@ -77,9 +78,10 @@ class ContinuousSignalDrawable(
             else -> context.resources.getDimensionPixelSize(SettingsLibR.dimen.signal_icon_size)
         }
 
+    private val defaultColor =
+        Utils.getColorAttrDefaultColor(context, android.R.attr.colorForeground)
+
     init {
-        val defaultColor =
-            Utils.getColorAttrDefaultColor(context, android.R.attr.colorForeground)
         foregroundPaint.color = defaultColor
         dotPaint.color = defaultColor
         backgroundPaint.color = defaultColor
@@ -265,7 +267,9 @@ class ContinuousSignalDrawable(
 
     override fun getIntrinsicHeight(): Int = intrinsicHeight
 
-    override fun setTint(tintColor: Int) {
+    // Also called by setTint and by ImageView
+    override fun setTintList(tint: ColorStateList?) {
+        val tintColor = tint?.defaultColor ?: defaultColor
         foregroundPaint.color = tintColor
         dotPaint.color = tintColor
         backgroundPaint.color = tintColor

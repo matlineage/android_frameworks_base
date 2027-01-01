@@ -376,6 +376,22 @@ sealed class WifiNetworkModel : Diffable<WifiNetworkModel> {
     }
 }
 
+/** The same network with another [fineLevel], if it has one. */
+fun WifiNetworkModel.withFineLevel(fineLevel: Int): WifiNetworkModel =
+    when (this) {
+        is WifiNetworkModel.Active ->
+            WifiNetworkModel.Active.of(
+                showExclamation,
+                level,
+                ssid,
+                hotspotDeviceType,
+                fineLevel,
+            )
+        is WifiNetworkModel.CarrierMerged ->
+            WifiNetworkModel.CarrierMerged.of(subscriptionId, level, numberOfLevels, fineLevel)
+        else -> this
+    }
+
 private fun levelToFineLevel(level: Int): Int {
     if (level <= 0) return 0
     return (level * 255 / WifiEntry.WIFI_LEVEL_MAX).coerceIn(0, 255)

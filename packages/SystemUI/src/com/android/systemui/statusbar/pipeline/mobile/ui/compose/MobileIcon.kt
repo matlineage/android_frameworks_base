@@ -150,7 +150,7 @@ private fun MobileIcon(state: MobileIconState, iconModel: SignalIconModel.Cellul
 }
 
 @Composable
-private fun rememberContinuousSignalIconsEnabled(): Boolean {
+internal fun rememberContinuousSignalIconsEnabled(): Boolean {
     val context = LocalContext.current
     var enabled by remember {
         mutableStateOf(

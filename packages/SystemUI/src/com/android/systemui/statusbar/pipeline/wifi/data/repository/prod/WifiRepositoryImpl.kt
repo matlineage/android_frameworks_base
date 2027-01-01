@@ -21,6 +21,7 @@ import android.content.Context
 import android.net.wifi.ScanResult
 import android.net.wifi.WifiManager
 import android.os.UserHandle
+import android.provider.Settings
 import android.telephony.SubscriptionManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -35,6 +36,7 @@ import com.android.systemui.log.LogBuffer
 import com.android.systemui.log.core.LogLevel
 import com.android.systemui.log.table.TableLogBuffer
 import com.android.systemui.log.table.logDiffsForTable
+import com.android.systemui.power.data.repository.PowerRepository
 import com.android.systemui.statusbar.connectivity.WifiPickerTrackerFactory
 import com.android.systemui.statusbar.pipeline.dagger.WifiInputLog
 import com.android.systemui.statusbar.pipeline.dagger.WifiTableLog
@@ -49,6 +51,7 @@ import com.android.systemui.statusbar.pipeline.wifi.data.repository.WifiReposito
 import com.android.systemui.statusbar.pipeline.wifi.shared.model.WifiNetworkModel
 import com.android.systemui.statusbar.pipeline.wifi.shared.model.WifiNetworkModel.Unavailable.toHotspotDeviceType
 import com.android.systemui.statusbar.pipeline.wifi.shared.model.WifiScanEntry
+import com.android.systemui.statusbar.pipeline.wifi.shared.model.withFineLevel
 import com.android.systemui.user.data.repository.UserRepository
 import com.android.systemui.utils.coroutines.flow.conflatedCallbackFlow
 import com.android.wifitrackerlib.HotspotNetworkEntry
@@ -62,15 +65,20 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
@@ -85,7 +93,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class WifiRepositoryImpl
 @Inject
 constructor(
-    @Application applicationContext: Context,
+    @Application private val applicationContext: Context,
     private val userRepository: UserRepository,
     private val connectivityRepository: ConnectivityRepository,
     @Application private val scope: CoroutineScope,
@@ -95,6 +103,8 @@ constructor(
     private val wifiManager: WifiManager,
     @WifiInputLog private val inputLogger: LogBuffer,
     @WifiTableLog private val tableLogger: TableLogBuffer,
+    /** Without it, the fine level is only updated together with the rest of the network. */
+    private val powerRepository: PowerRepository? = null,
 ) : RealWifiRepository, LifecycleOwner {
     private var pauseWifiTimeoutJob: Job? = null
     private var scanForWifiTimeoutJob: Job? = null
@@ -334,6 +344,7 @@ constructor(
     override val wifiNetwork: StateFlow<WifiNetworkModel> =
         wifiPickerTrackerInfo
             .map { it.primaryNetwork }
+            .withRecentFineLevel()
             .distinctUntilChanged()
             .logDiffsForTable(tableLogger, initialValue = WIFI_NETWORK_DEFAULT)
             .stateIn(scope, SharingStarted.Eagerly, WIFI_NETWORK_DEFAULT)
@@ -420,11 +431,46 @@ constructor(
         )
     }
 
-    private fun wifiFineLevel(fallbackLevel: Int): Int {
-        val rssi = wifiManager.connectionInfo?.rssi ?: return levelToFineLevel(fallbackLevel)
-        if (rssi <= INVALID_RSSI) return levelToFineLevel(fallbackLevel)
-        return WifiManager.calculateSignalLevel(rssi, MAX_FINE_LEVEL + 1).coerceIn(0, MAX_FINE_LEVEL)
+    /**
+     * Android only reports a new signal strength when the number of bars changes. That is too rare
+     * for the continuous icon, so this also reads it regularly while the screen is on.
+     */
+    private fun Flow<WifiNetworkModel>.withRecentFineLevel(): Flow<WifiNetworkModel> {
+        val isInteractive = powerRepository?.isInteractive ?: return this
+        return flatMapLatest { network ->
+            if (network !is WifiNetworkModel.Active && network !is WifiNetworkModel.CarrierMerged) {
+                return@flatMapLatest flowOf(network)
+            }
+            channelFlow {
+                    send(network)
+                    isInteractive.collectLatest { interactive ->
+                        while (interactive) {
+                            if (usesContinuousIcon()) {
+                                currentFineLevel()?.let { send(network.withFineLevel(it)) }
+                            }
+                            delay(FINE_LEVEL_UPDATE_MS)
+                        }
+                    }
+                }
+                .flowOn(bgDispatcher)
+        }
     }
+
+    private fun usesContinuousIcon() =
+        Settings.System.getInt(
+            applicationContext.contentResolver,
+            "statusbar_continuous_signal_icons",
+            1,
+        ) != 0
+
+    private fun currentFineLevel(): Int? =
+        wifiManager.connectionInfo
+            ?.rssi
+            ?.takeIf { it > INVALID_RSSI }
+            ?.let { WifiManager.calculateSignalLevel(it, MAX_FINE_LEVEL + 1) }
+
+    private fun wifiFineLevel(fallbackLevel: Int): Int =
+        currentFineLevel() ?: levelToFineLevel(fallbackLevel)
 
     private fun levelToFineLevel(level: Int): Int {
         if (level <= 0) return 0
@@ -593,6 +639,7 @@ constructor(
         private val wifiPickerTrackerFactory: WifiPickerTrackerFactory,
         @WifiInputLog private val inputLogger: LogBuffer,
         @WifiTableLog private val tableLogger: TableLogBuffer,
+        private val powerRepository: PowerRepository,
     ) {
         fun create(wifiManager: WifiManager): WifiRepositoryImpl {
             return WifiRepositoryImpl(
@@ -606,6 +653,7 @@ constructor(
                 wifiManager,
                 inputLogger,
                 tableLogger,
+                powerRepository,
             )
         }
     }
@@ -621,6 +669,8 @@ constructor(
         private const val TAG = "WifiTrackerLibInputLog"
         private const val MAX_FINE_LEVEL = 255
         private const val INVALID_RSSI = -127
+        // The system itself reads the strength every 3 seconds while the screen is on
+        private const val FINE_LEVEL_UPDATE_MS = 3_000L
 
         @VisibleForTesting const val WIFI_TOGGLE_OPTIMISTIC_PAUSE_TIMEOUT_MS = 10_000L
         @VisibleForTesting const val WIFI_TOGGLE_OPTIMISTIC_SCANNING_TIMEOUT_MS = 10_000L

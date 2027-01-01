@@ -67,12 +67,17 @@ class SystemUiCarrierConfig constructor(val subId: Int, defaultConfig: Persistab
     /** Flow tracking the [KEY_SHOW_5G_SLICE_ICON_BOOL] config */
     val allowNetworkSliceIndicator: StateFlow<Boolean> = showNetworkSlice.config
 
+    private val _signalThresholds = MutableStateFlow(SignalThresholds.from(defaultConfig))
+    /** The signal strengths where the carrier wants the next bar, for the continuous icon */
+    val signalThresholds: StateFlow<SignalThresholds> = _signalThresholds.asStateFlow()
+
     private val trackedConfigs = listOf(inflateSignalStrength, showOperatorName, showNetworkSlice)
 
     /** Ingest a new carrier config, and switch all of the tracked keys over to the new values */
     fun processNewCarrierConfig(config: PersistableBundle) {
         isUsingDefault = false
         trackedConfigs.forEach { it.update(config) }
+        _signalThresholds.value = SignalThresholds.from(config)
     }
 
     /** For dumpsys, shortcut if we haven't overridden any keys */
