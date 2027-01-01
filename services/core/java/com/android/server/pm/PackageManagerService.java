@@ -4263,6 +4263,14 @@ public class PackageManagerService implements PackageSender, TestUtilityService 
                         updateAllowed[i] = false;
                     }
                 }
+                // Ignore it instead of throwing, the app does not expect that this can fail.
+                if (setting.getEnabledState() == COMPONENT_ENABLED_STATE_ENABLED
+                        && pkgSettings.get(packageName).isSystem()
+                        && SystemConfig.getInstance().getLockedDisabledComponents()
+                                .contains(setting.getComponentName())) {
+                    Slog.i(TAG, "Not enabling locked component " + packageName + "/" + className);
+                    updateAllowed[i] = false;
+                }
             }
         }
 

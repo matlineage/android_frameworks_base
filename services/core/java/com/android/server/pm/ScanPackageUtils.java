@@ -52,6 +52,7 @@ import static com.android.server.pm.PackageManagerServiceUtils.getLastModifiedTi
 
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
@@ -297,6 +298,7 @@ final class ScanPackageUtils {
 
         if (pkgSetting.isSystem()) {
             configurePackageComponents(parsedPackage);
+            resetLockedDisabledComponents(pkgSetting);
         }
 
         final String cpuAbiOverride = deriveAbiOverride(request.mCpuAbiOverride);
@@ -883,6 +885,25 @@ final class ScanPackageUtils {
             final Boolean enabled = componentsEnabledStates.get(component.getName());
             if (enabled != null) {
                 ComponentMutateUtils.setEnabled(component, enabled);
+            }
+        }
+    }
+
+    /**
+     * Drops the enabled state that a package set for a component before the component was locked
+     * through {@link SystemConfig}, so that it does not stay enabled after an update.
+     */
+    private static void resetLockedDisabledComponents(PackageSetting pkgSetting) {
+        final ArraySet<ComponentName> locked =
+                SystemConfig.getInstance().getLockedDisabledComponents();
+        for (int i = locked.size() - 1; i >= 0; i--) {
+            final ComponentName component = locked.valueAt(i);
+            if (!component.getPackageName().equals(pkgSetting.getPackageName())) {
+                continue;
+            }
+            for (int j = pkgSetting.getUserStates().size() - 1; j >= 0; j--) {
+                pkgSetting.restoreComponentLPw(component.getClassName(),
+                        pkgSetting.getUserStates().keyAt(j));
             }
         }
     }
