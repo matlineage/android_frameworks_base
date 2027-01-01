@@ -6803,6 +6803,16 @@ public final class Settings {
         public static final String STATUSBAR_COLORED_ICONS = "statusbar_colored_icons";
 
         /**
+         * Whether to show on the notification icons in the status bar how many notifications they
+         * stand for.
+         *    0 - Show the icon only
+         *    1 - Show the number if there is more than one (default)
+         * @hide
+         */
+        @Readable
+        public static final String STATUSBAR_NOTIF_COUNT = "statusbar_notif_count";
+
+        /**
          * Whether or not to enable multiple audio focus.
          * When enabled, requires more management by user over application playback activity,
          * for instance pausing media apps when another starts.

@@ -43,6 +43,7 @@ import com.android.systemui.statusbar.notification.collection.render.GroupExpans
 import com.android.systemui.statusbar.notification.data.model.NotifStats
 import com.android.systemui.statusbar.notification.domain.interactor.ActiveNotificationsInteractor
 import com.android.systemui.statusbar.notification.domain.interactor.RenderNotificationListInteractor
+import com.android.systemui.statusbar.notification.icon.IconManager
 import com.android.systemui.statusbar.notification.row.ExpandableNotificationRow
 import com.android.systemui.statusbar.notification.row.data.repository.TEST_BUNDLE_SPEC
 import com.android.systemui.statusbar.notification.stack.BUCKET_ALERTING
@@ -72,6 +73,7 @@ class StackCoordinatorTest : SysuiTestCase() {
     private val activeNotificationsInteractor: ActiveNotificationsInteractor = mock()
     private val sensitiveNotificationProtectionController: SensitiveNotificationProtectionController =
         mock()
+    private val iconManager: IconManager = mock()
     private val section: NotifSection = mock()
     private val row: ExpandableNotificationRow = mock()
 
@@ -113,6 +115,7 @@ class StackCoordinatorTest : SysuiTestCase() {
                 renderListInteractor,
                 activeNotificationsInteractor,
                 sensitiveNotificationProtectionController,
+                iconManager,
             )
         coordinator.attach(pipeline)
         afterRenderListListener = withArgCaptor {
@@ -124,6 +127,12 @@ class StackCoordinatorTest : SysuiTestCase() {
     fun testSetRenderedListOnInteractor() {
         afterRenderListListener.onAfterRenderList(listOf(entry))
         verify(renderListInteractor).setRenderedList(eq(listOf(entry)))
+    }
+
+    @Test
+    fun testUpdatesNotificationCounts() {
+        afterRenderListListener.onAfterRenderList(listOf(entry))
+        verify(iconManager).updateNotificationCounts(eq(listOf(entry)))
     }
 
     @Test

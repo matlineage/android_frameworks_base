@@ -30,11 +30,13 @@ import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.content.res.Resources;
+import android.graphics.BlendMode;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.Typeface;
 import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
@@ -70,6 +72,7 @@ import com.android.systemui.util.drawable.DrawableSize;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 
@@ -91,6 +94,15 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
     private float mSystemIconIntrinsicHeight = 17f;
     private float mSystemIconDefaultScale = mSystemIconDesiredHeight / mSystemIconIntrinsicHeight;
     private final int ANIMATION_DURATION_FAST = 100;
+
+    /** Larger notification counts are shown as this number with a plus. */
+    private static final int MAX_NOTIFICATION_COUNT = 99;
+    /** Sizes of the notification count, relative to the size of the icon view. */
+    private static final float COUNT_TEXT_SIZE = 0.42f;
+    private static final float COUNT_PADDING = 0.07f;
+    private static final float COUNT_GAP = 0.05f;
+    /** How far the count is from the center of the view to its outer edges. */
+    private static final float COUNT_OFFSET = 0.48f;
 
     public static final int STATE_ICON = 0;
     public static final int STATE_DOT = 1;
@@ -155,6 +167,10 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
      * is shown in place of the original notification small icon for eligible notifications.
      */
     private boolean mColoredIconsEnabled = true;
+    /** How many notifications this icon stands for, or null to show the icon only. */
+    @Nullable private String mCountText;
+    @Nullable private Paint mCountPaint;
+    private final Rect mCountTextBounds = new Rect();
     private Configuration mConfiguration;
     private boolean mNightMode;
     private float mIconScale = 1.0f;
@@ -627,13 +643,21 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
         // In this method, for width/height division computation we intend to discard the
         // fractional part as the original behavior.
         if (mIconAppearAmount > 0.0f) {
-            canvas.save();
+            // The count needs a layer of its own, to cut a gap between itself and the icon
+            final int saveCount = mCountText == null ? canvas.save()
+                    : canvas.saveLayer(0, 0, getWidth(), getHeight(), null);
             int px = getWidth() / 2;
             int py = getHeight() / 2;
+            canvas.save();
             canvas.scale(mIconScale * mIconAppearAmount, mIconScale * mIconAppearAmount,
                     (float) px, (float) py);
             super.onDraw(canvas);
             canvas.restore();
+            if (mCountText != null) {
+                canvas.scale(mIconAppearAmount, mIconAppearAmount, (float) px, (float) py);
+                drawCount(canvas);
+            }
+            canvas.restoreToCount(saveCount);
         }
 
         if (mDotAppearAmount != 0.0f) {
@@ -654,6 +678,46 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
                     (float) cx, (float) cy,
                     radius, mDotPaint);
         }
+    }
+
+    /** Draws the notification count in the bottom corner, in the color of the status bar icons. */
+    private void drawCount(Canvas canvas) {
+        if (mCountPaint == null) {
+            mCountPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            mCountPaint.setTypeface(Typeface.DEFAULT_BOLD);
+            mCountPaint.setTextAlign(Paint.Align.CENTER);
+        }
+        final Paint paint = mCountPaint;
+        final float size = mNewStatusBarIconSize;
+        paint.setTextSize(COUNT_TEXT_SIZE * size);
+        // All digits are equally high, so the count doesn't move when it changes
+        paint.getTextBounds("0", 0, 1, mCountTextBounds);
+        final float textHeight = mCountTextBounds.height();
+        final float height = textHeight + 2 * COUNT_PADDING * size;
+        final float width = Math.max(height, paint.measureText(mCountText)
+                + 2 * COUNT_PADDING * size);
+
+        final float bottom = Math.min(getHeight(), getHeight() / 2f + COUNT_OFFSET * size);
+        final float top = bottom - height;
+        final float left;
+        if (isLayoutRtl()) {
+            left = Math.max(0, getWidth() / 2f - COUNT_OFFSET * size);
+        } else {
+            left = Math.min(getWidth(), getWidth() / 2f + COUNT_OFFSET * size) - width;
+        }
+
+        final float gap = COUNT_GAP * size;
+        paint.setBlendMode(BlendMode.CLEAR);
+        canvas.drawRoundRect(left - gap, top - gap, left + width + gap, bottom + gap,
+                height / 2 + gap, height / 2 + gap, paint);
+        paint.setBlendMode(null);
+
+        final int color = ColorUtils.setAlphaComponent(
+                NotificationUtils.interpolateColors(mDecorColor, Color.WHITE, mDozeAmount), 255);
+        paint.setColor(color);
+        canvas.drawRoundRect(left, top, left + width, bottom, height / 2, height / 2, paint);
+        paint.setColor(ColorUtils.calculateLuminance(color) > 0.5 ? Color.BLACK : Color.WHITE);
+        canvas.drawText(mCountText, left + width / 2, bottom - (height - textHeight) / 2, paint);
     }
 
     @Override
@@ -706,7 +770,7 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
         if (mDotPaint.getColor() != color) {
             mDotPaint.setColor(color);
 
-            if (mDotAppearAmount != 0) {
+            if (mDotAppearAmount != 0 || mCountText != null) {
                 invalidate();
             }
         }
@@ -1088,6 +1152,25 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
             mColoredIconsEnabled = enabled;
             updateDrawable();
             updateIconColor();
+        }
+    }
+
+    /**
+     * Sets how many notifications this icon stands for. The number is only shown if there is more
+     * than one.
+     */
+    public void setNotificationCount(int count) {
+        final String text;
+        if (count <= 1) {
+            text = null;
+        } else if (count > MAX_NOTIFICATION_COUNT) {
+            text = NumberFormat.getIntegerInstance().format(MAX_NOTIFICATION_COUNT) + "+";
+        } else {
+            text = NumberFormat.getIntegerInstance().format(count);
+        }
+        if (!TextUtils.equals(mCountText, text)) {
+            mCountText = text;
+            invalidate();
         }
     }
 }

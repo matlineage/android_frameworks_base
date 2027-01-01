@@ -44,6 +44,7 @@ import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.statusbar.StatusBarIconView
 import com.android.systemui.statusbar.notification.InflationException
 import com.android.systemui.statusbar.notification.collection.BundleEntry
+import com.android.systemui.statusbar.notification.collection.GroupEntry
 import com.android.systemui.statusbar.notification.collection.NotificationEntry
 import com.android.systemui.statusbar.notification.collection.PipelineEntry
 import com.android.systemui.statusbar.notification.collection.notifcollection.CommonNotifCollection
@@ -94,6 +95,13 @@ constructor(
      * [Settings.System#STATUSBAR_COLORED_ICONS] on attach and whenever the setting changes.
      */
     private var coloredIconsEnabled = true
+    /** Whether to show [notificationCounts], see [Settings.System#STATUSBAR_NOTIF_COUNT]. */
+    private var notificationCountsEnabled = true
+    /**
+     * How many notifications the icons in the status bar stand for, by the key of the notification
+     * that provides the icon. Only contains those that stand for more than one.
+     */
+    private var notificationCounts: Map<String, Int> = emptyMap()
     /**
      * A map of running jobs for fetching the person avatar from launcher. The key is the
      * notification entry key.
@@ -113,7 +121,75 @@ constructor(
         notifCollection.addCollectionListener(entryListener)
         updateColoredIconsSetting()
         registerColoredIconsObserver()
+        updateNotificationCountsSetting()
+        registerNotificationCountsObserver()
     }
+
+    private fun updateNotificationCountsSetting() {
+        notificationCountsEnabled =
+            Settings.System.getIntForUser(
+                shadeContext.contentResolver,
+                Settings.System.STATUSBAR_NOTIF_COUNT,
+                1 /* default: enabled */,
+                UserHandle.myUserId(),
+            ) != 0
+    }
+
+    private fun registerNotificationCountsObserver() {
+        val observer =
+            object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    updateNotificationCountsSetting()
+                    notificationCounts.keys.forEach(::applyNotificationCount)
+                }
+            }
+        shadeContext.contentResolver.registerContentObserver(
+            Settings.System.getUriFor(Settings.System.STATUSBAR_NOTIF_COUNT),
+            false /* notifyForDescendants */,
+            observer,
+            UserHandle.myUserId(),
+        )
+    }
+
+    /** Counts the notifications behind each icon. [entries] is the list shown in the shade. */
+    fun updateNotificationCounts(entries: List<PipelineEntry>) {
+        val newCounts = mutableMapOf<String, Int>()
+        for (entry in entries) {
+            when (entry) {
+                is GroupEntry ->
+                    entry.summary?.let { summary ->
+                        // Prefer the number for the whole group, if the app provides one
+                        val count =
+                            summary.sbn.notification.number.takeIf { it > 1 }
+                                ?: entry.children.sumOf { maxOf(1, it.sbn.notification.number) }
+                        newCounts[summary.key] = count
+                    }
+                is NotificationEntry -> newCounts[entry.key] = entry.sbn.notification.number
+                else -> {} // Bundles of silent notifications only show an icon
+            }
+        }
+        newCounts.values.removeIf { it <= 1 }
+
+        val oldCounts = notificationCounts
+        notificationCounts = newCounts
+        (oldCounts.keys + newCounts.keys)
+            .filter { oldCounts[it] != newCounts[it] }
+            .forEach(::applyNotificationCount)
+    }
+
+    private fun applyNotificationCount(key: String) {
+        val entry = notifCollection.getEntry(key) ?: return
+        entry.icons.statusBarIcon?.setNotificationCount(getNotificationCount(entry))
+        // Status bars can have their own icon views
+        try {
+            onIconUpdateRequiredListeners.forEach { it.onIconUpdateRequired(entry) }
+        } catch (e: InflationException) {
+            Log.e(TAG, "Unable to update icon", e)
+        }
+    }
+
+    private fun getNotificationCount(entry: NotificationEntry): Int =
+        if (notificationCountsEnabled) notificationCounts[entry.key] ?: 0 else 0
 
     /**
      * Reads [Settings.System#STATUSBAR_COLORED_ICONS] for the current user and caches the result.
@@ -196,6 +272,7 @@ constructor(
             val sbIcon = iconBuilder.createIconView(entry, context)
             sbIcon.scaleType = ImageView.ScaleType.CENTER_INSIDE
             sbIcon.setColoredIconsEnabled(coloredIconsEnabled)
+            sbIcon.setNotificationCount(getNotificationCount(entry))
             val (normalIconDescriptor, _) = getIconDescriptors(entry)
             setIcon(entry, normalIconDescriptor, sbIcon)
             return sbIcon
@@ -214,6 +291,7 @@ constructor(
             val sbIcon = iconBuilder.createIconView(entry)
             sbIcon.scaleType = ImageView.ScaleType.CENTER_INSIDE
             sbIcon.setColoredIconsEnabled(coloredIconsEnabled)
+            sbIcon.setNotificationCount(getNotificationCount(entry))
 
             // Construct the shelf icon view.
             val shelfIcon = iconBuilder.createIconView(entry, shadeContext)
@@ -266,6 +344,7 @@ constructor(
                 entry.sbn.notification?.let { iconBuilder.getIconContentDescription(it) }
             iconView.setNotification(entry.sbn, notificationContentDescription)
             iconView.setColoredIconsEnabled(coloredIconsEnabled)
+            iconView.setNotificationCount(getNotificationCount(entry))
             setIcon(entry, normalIconDescriptor, iconView)
         }
 
