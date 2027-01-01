@@ -326,10 +326,6 @@ public class SystemConfig {
     final ArrayMap<String, ArrayMap<String, Boolean>> mPackageComponentEnabledState =
             new ArrayMap<>();
 
-    // These are the components of system packages that are disabled and that nobody, including the
-    // package itself, can enable at runtime.
-    final ArraySet<ComponentName> mLockedDisabledComponents = new ArraySet<>();
-
     // These are the packages that cannot enable App Lock
     final ArraySet<String> mAppLockExemptPackages = new ArraySet<>();
 
@@ -546,13 +542,6 @@ public class SystemConfig {
 
     public ArrayMap<String, Boolean> getComponentsEnabledStates(String packageName) {
         return mPackageComponentEnabledState.get(packageName);
-    }
-
-    /**
-     * Components with {@code enabled="false" locked="true"} in a component-override.
-     */
-    public ArraySet<ComponentName> getLockedDisabledComponents() {
-        return mLockedDisabledComponents;
     }
 
     public ArraySet<String> getDisabledUntilUsedPreinstalledCarrierApps() {
@@ -2464,11 +2453,6 @@ public class SystemConfig {
                 }
 
                 componentEnabledStates.put(clsname, !"false".equals(enabled));
-
-                if ("false".equals(enabled)
-                        && "true".equals(parser.getAttributeValue(null, "locked"))) {
-                    mLockedDisabledComponents.add(new ComponentName(pkgname, clsname));
-                }
             }
         }
     }

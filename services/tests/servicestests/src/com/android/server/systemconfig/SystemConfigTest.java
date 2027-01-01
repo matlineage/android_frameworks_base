@@ -21,7 +21,6 @@ import static com.google.common.truth.Truth.assertThat;
 import static org.junit.Assert.assertEquals;
 import static org.testng.Assert.expectThrows;
 
-import android.content.ComponentName;
 import android.content.pm.Signature;
 import android.content.pm.SignedPackage;
 import android.os.Build;
@@ -227,28 +226,6 @@ public class SystemConfigTest {
         final Map<String, Boolean> packageTwo = mSysConfig.getComponentsEnabledStates(
                 "com.android.package2");
         assertEquals(packageTwoExpected, packageTwo);
-    }
-
-    /**
-     * Tests that only disabled components can be locked.
-     */
-    @Test
-    public void readPermissions_withLockedComponents_onlyLocksDisabledOnes() throws Exception {
-        final String contents = "<permissions>\n"
-                + "    <component-override package=\"com.android.package1\">\n"
-                + "        <component class=\".Locked\" enabled=\"false\" locked=\"true\" />\n"
-                + "        <component class=\".Enabled\" enabled=\"true\" locked=\"true\" />\n"
-                + "        <component class=\".NotLocked\" enabled=\"false\" />\n"
-                + "    </component-override>\n"
-                + "</permissions>";
-
-        final File folder = createTempSubfolder("folder");
-        createTempFile(folder, "component-override.xml", contents);
-
-        readPermissions(folder, /* No permission needed anyway */ 0);
-
-        assertThat(mSysConfig.getLockedDisabledComponents()).containsExactly(
-                new ComponentName("com.android.package1", "com.android.package1.Locked"));
     }
 
     @Test

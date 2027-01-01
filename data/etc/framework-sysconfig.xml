@@ -56,17 +56,4 @@
 
     <!-- Whitelist of bundled applications which all handle URLs to their websites by default -->
     <app-link package="com.android.carrierdefaultapp" />
-
-    <!-- During the setup Google's server sends the Play Store a list of apps for the brand of the
-         device. Some are installed without a choice. These parts of the Play Store offer and
-         install them. Locked, because the Play Store enables them again otherwise. Installing
-         apps and restoring a backup use other parts. -->
-    <component-override package="com.android.vending">
-        <component class="com.google.android.finsky.setupui.VpaSelectionActivity"
-            enabled="false" locked="true" />
-        <component class="com.google.android.finsky.setupui.VpaSelectionOptionalStepActivity"
-            enabled="false" locked="true" />
-        <component class="com.google.android.finsky.setup.VpaService"
-            enabled="false" locked="true" />
-    </component-override>
 </config>
