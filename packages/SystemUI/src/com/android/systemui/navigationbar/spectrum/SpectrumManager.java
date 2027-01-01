@@ -46,10 +46,10 @@ public class SpectrumManager {
     private final Handler mHandler;
     private final AudioManager mAudioManager;
 
-    private SpectrumView mSpectrumView;
+    private volatile SpectrumView mSpectrumView;
     private AudioRecord mAudioRecord;
     private Thread mAudioThread;
-    private boolean mIsRecording = false;
+    private volatile boolean mIsRecording = false;
     private AudioPolicy mAudioPolicy;
     private AudioMix mAudioMix;
     private boolean mUseMicrophone = false;
@@ -187,7 +187,7 @@ public class SpectrumManager {
         }
         mIsRecording = true;
 
-        mAudioThread = new Thread(new AudioCaptureRunnable(), "spectrum-audio");
+        mAudioThread = new Thread(new AudioCaptureRunnable(mAudioRecord), "spectrum-audio");
         mAudioThread.start();
     }
 
@@ -223,48 +223,43 @@ public class SpectrumManager {
         Log.d(TAG, "Stopping spectrum capture");
         mIsRecording = false;
 
-        if (mAudioRecord != null) {
-            try {
-                mAudioRecord.stop();
-                mAudioRecord.release();
-            } catch (IllegalStateException e) {
-                // Already stopped or not initialized — ignore
-            }
-            mAudioRecord = null;
+        // Makes a blocking read return
+        try {
+            mAudioRecord.stop();
+        } catch (IllegalStateException e) {
+            Log.w(TAG, "Could not stop recording: " + e.getMessage());
         }
 
-        if (mAudioPolicy != null) {
-            try {
-                mAudioManager.unregisterAudioPolicy(mAudioPolicy);
-            } catch (Exception e) {
-                Log.w(TAG, "Could not unregister audio policy: " + e.getMessage());
-            }
-            mAudioPolicy = null;
+        // The thread uses the recorder, so only release it once the thread has ended
+        try {
+            mAudioThread.join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
-        mAudioMix = null;
+        mAudioThread = null;
 
-        if (mAudioThread != null) {
-            try {
-                mAudioThread.join();
-            } catch (InterruptedException e) {
-                // Ignore
-            }
-            mAudioThread = null;
-        }
+        releaseAudioRecord();
+        unregisterAudioPolicy();
     }
 
     private final class AudioCaptureRunnable implements Runnable {
+        private final AudioRecord mRecord;
+
+        AudioCaptureRunnable(AudioRecord record) {
+            mRecord = record;
+        }
+
         @Override
         public void run() {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
             Log.d(TAG, "AudioCaptureRunnable: starting capture thread");
-            if (mAudioRecord == null) return;
 
             final float[] buffer = new float[BUFFER_SIZE];
 
-            while (mIsRecording && mAudioRecord != null) {
-                final int n = mAudioRecord.read(buffer, 0, buffer.length,
+            while (mIsRecording) {
+                final int n = mRecord.read(buffer, 0, buffer.length,
                         AudioRecord.READ_BLOCKING);
+                if (!mIsRecording) break;
                 if (n <= 0) {
                     Log.w(TAG, "Audio record returned " + n);
                     try {
@@ -277,8 +272,9 @@ public class SpectrumManager {
                 }
 
                 // Deliver to main thread for spectrum update via UI post
-                if (mSpectrumView != null) {
-                    mSpectrumView.update(buffer, n);
+                final SpectrumView view = mSpectrumView;
+                if (view != null) {
+                    view.update(buffer, n);
                 }
             }
 
