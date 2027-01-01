@@ -98,7 +98,7 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
     /** Larger notification counts are shown as this number with a plus. */
     private static final int MAX_NOTIFICATION_COUNT = 99;
     /** Sizes of the notification count, relative to the size of the icon view. */
-    private static final float COUNT_TEXT_SIZE = 0.42f;
+    private static final float COUNT_TEXT_SIZE = 0.38f;
     private static final float COUNT_PADDING = 0.07f;
     private static final float COUNT_GAP = 0.05f;
     /** How far the count is from the center of the view to its outer edges. */
