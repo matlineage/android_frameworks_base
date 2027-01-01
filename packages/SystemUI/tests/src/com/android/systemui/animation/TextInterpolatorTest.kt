@@ -168,6 +168,26 @@ class TextInterpolatorTest : SysuiTestCase() {
         assertThat(expected.sameAs(actual)).isTrue()
     }
 
+    @Test
+    fun testUpdateLayout_keepsTarget() {
+        val interp = TextInterpolator(makeLayout(TEXT, PAINT), typefaceCache)
+        interp.basePaint.set(START_PAINT)
+        interp.onBasePaintModified()
+
+        interp.targetPaint.set(END_PAINT)
+        interp.onTargetPaintModified()
+
+        // For example a clock that updates its text during an animation
+        interp.progress = 0.5f
+        interp.layout = makeLayout(TEXT, PAINT)
+
+        interp.progress = 1f
+        val actual = interp.toBitmap(BMP_WIDTH, BMP_HEIGHT)
+        val expected = makeLayout(TEXT, END_PAINT).toBitmap(BMP_WIDTH, BMP_HEIGHT)
+
+        assertThat(expected.sameAs(actual)).isTrue()
+    }
+
     // @Test
     // TODO(b/419618174): Use Screenshot Tests to compare bitmaps
     fun testBidi_LTR() {

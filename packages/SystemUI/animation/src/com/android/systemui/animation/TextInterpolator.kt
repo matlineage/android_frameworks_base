@@ -296,46 +296,120 @@ class TextInterpolator(
 
     // Shape text with current paint parameters.
     private fun shapeText(layout: Layout) {
-        val baseLayout = shapeText(layout, basePaint)
+        val targetLayout = shapeText(layout, targetPaint)
+        try {
+            updateLines(shapeText(layout, basePaint), basePaint, targetLayout)
+        } catch (e: IllegalArgumentException) {
+            // Static and custom fonts can't always be interpolated, go to the target right away.
+            updateLines(targetLayout, targetPaint, targetLayout)
+        }
+    }
+
+    private fun updateLines(
+        baseLayout: ShapingResult,
+        basePaint: Paint,
+        targetLayout: ShapingResult,
+    ) {
+        require(baseLayout.lines.size == targetLayout.lines.size) {
+            "The new layout result has different line count."
+        }
+
         var maxRunLength = 0
         lines =
-            baseLayout.lines.map { baseLine ->
-                val offset = baseLine.runs.lastOrNull()?.glyphs?.offsetX ?: 0f
+            baseLayout.lines.zip(targetLayout.lines) { baseLine, targetLine ->
+                require(baseLine.runs.size == targetLine.runs.size) {
+                    "The new layout result has different run count."
+                }
+
+                val baseOffset = baseLine.runs.lastOrNull()?.glyphs?.offsetX ?: 0f
+                val targetOffset = targetLine.runs.lastOrNull()?.glyphs?.offsetX ?: 0f
                 val runs =
-                    baseLine.runs.map { base ->
+                    baseLine.runs.zip(targetLine.runs) { base, target ->
+                        require(base.glyphs.glyphCount() == target.glyphs.glyphCount()) {
+                            "Inconsistent glyph count at line ${lines.size}"
+                        }
+
                         val glyphCount = base.glyphs.glyphCount()
-                        val glyphIds = IntArray(glyphCount) { base.glyphs.getGlyphId(it) }
-                        val x = FloatArray(glyphCount)
-                        val y = FloatArray(glyphCount)
+
+                        // Good to recycle the array if the existing array can hold the new layout
+                        // result.
+                        val glyphIds =
+                            IntArray(glyphCount) {
+                                base.glyphs.getGlyphId(it).also { baseGlyphId ->
+                                    require(baseGlyphId == target.glyphs.getGlyphId(it)) {
+                                        "Inconsistent glyph ID at $it in line ${lines.size}"
+                                    }
+                                }
+                            }
+
+                        val baseX = FloatArray(glyphCount)
+                        val baseY = FloatArray(glyphCount)
                         populateGlyphPositions(
                             basePaint,
                             baseLayout.layout,
                             base.glyphs,
                             base.text,
-                            x,
-                            y,
+                            baseX,
+                            baseY,
                         )
+
+                        val targetX = FloatArray(glyphCount)
+                        val targetY = FloatArray(glyphCount)
+                        populateGlyphPositions(
+                            targetPaint,
+                            targetLayout.layout,
+                            target.glyphs,
+                            target.text,
+                            targetX,
+                            targetY,
+                        )
+
+                        // Calculate font runs
                         val fontRuns = buildList {
                             if (glyphCount != 0) {
                                 var start = 0
-                                var font = base.glyphs.getFont(start)
+                                var baseFont = base.glyphs.getFont(start)
+                                var targetFont = target.glyphs.getFont(start)
+                                require(FontInterpolator.canInterpolate(baseFont, targetFont)) {
+                                    "Cannot interpolate font at $start ($baseFont vs $targetFont)"
+                                }
+
                                 for (i in 1 until glyphCount) {
-                                    val nextFont = base.glyphs.getFont(i)
-                                    if (font !== nextFont) {
-                                        add(FontRun(start, i, font, font))
+                                    val nextBaseFont = base.glyphs.getFont(i)
+                                    val nextTargetFont = target.glyphs.getFont(i)
+
+                                    if (baseFont !== nextBaseFont) {
+                                        require(targetFont !== nextTargetFont) {
+                                            "Base font has changed at $i but target font is unchanged."
+                                        }
+                                        // Font transition point. push run and reset context.
+                                        add(FontRun(start, i, baseFont, targetFont))
                                         maxRunLength = max(maxRunLength, i - start)
-                                        font = nextFont
+                                        baseFont = nextBaseFont
+                                        targetFont = nextTargetFont
                                         start = i
+                                        require(
+                                            FontInterpolator.canInterpolate(baseFont, targetFont)
+                                        ) {
+                                            "Cannot interpolate font at $start ($baseFont vs $targetFont)"
+                                        }
+                                    } else { // baseFont === nextBaseFont
+                                        require(targetFont === nextTargetFont) {
+                                            "Base font is unchanged at $i but target font has changed."
+                                        }
                                     }
                                 }
-                                add(FontRun(start, glyphCount, font, font))
+                                add(FontRun(start, glyphCount, baseFont, targetFont))
                                 maxRunLength = max(maxRunLength, glyphCount - start)
                             }
                         }
-                        Run(glyphIds, x, y, x.copyOf(), y.copyOf(), fontRuns)
+
+                        Run(glyphIds, baseX, baseY, targetX, targetY, fontRuns)
                     }
-                Line(offset, offset, runs)
+                Line(baseOffset, targetOffset, runs)
             }
+
+        // Update float array used for drawing.
         if (tmpPositionArray.size < maxRunLength * 2) {
             tmpPositionArray = FloatArray(maxRunLength * 2)
         }
