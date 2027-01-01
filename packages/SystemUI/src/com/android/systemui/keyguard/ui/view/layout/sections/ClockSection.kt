@@ -46,10 +46,10 @@ import com.android.systemui.res.R
 import com.android.systemui.shade.LargeScreenHeaderHelper
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shared.R as sharedR
+import com.android.systemui.shared.clocks.view.WorldClockView
 import com.android.systemui.util.ui.value
 import dagger.Lazy
 import javax.inject.Inject
-import java.util.WeakHashMap
 import kotlinx.coroutines.DisposableHandle
 
 internal fun ConstraintSet.setVisibility(views: Iterable<View>, visibility: Int) =
@@ -77,7 +77,6 @@ constructor(
     private val largeScreenHeaderHelperLazy: Lazy<LargeScreenHeaderHelper>,
 ) : KeyguardSection() {
     private var disposableHandle: DisposableHandle? = null
-    private val supplementalLayoutListeners = WeakHashMap<View, View.OnLayoutChangeListener>()
 
     override fun addViews(constraintLayout: ConstraintLayout) {}
 
@@ -219,10 +218,15 @@ constructor(
             )
             constrainWidth(ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE, WRAP_CONTENT)
 
-            // Keep large clock WRAP_CONTENT so custom clock faces can grow taller.
+            // The following two lines make LOCKSCREEN_CLOCK_VIEW_LARGE is constrained to available
+            // height when it goes beyond constraints; otherwise, it use WRAP_CONTENT
             constrainHeight(ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE, WRAP_CONTENT)
+            constrainMaxHeight(ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE, 0)
             constrainWidth(ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL, WRAP_CONTENT)
-            constrainHeight(ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL, WRAP_CONTENT)
+            constrainHeight(
+                ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL,
+                context.resources.getDimensionPixelSize(clocksR.dimen.small_clock_height),
+            )
             connect(
                 ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL,
                 START,
@@ -243,47 +247,24 @@ constructor(
                 BOTTOM,
             )
 
+            // The world clock comes below the date and weather. The slice view only exists without
+            // smartspace.
+            WorldClockView.placeBelow(
+                this,
+                if (R.id.keyguard_slice_view in knownIds) R.id.keyguard_slice_view
+                else sharedR.id.bc_smartspace_view,
+                context.resources.getDimensionPixelSize(clocksR.dimen.clock_padding_start) +
+                    context.resources.getDimensionPixelSize(
+                        clocksR.dimen.status_view_margin_horizontal
+                    ),
+            )
+
             // Explicitly clear pivot to force recalculate pivot instead of using legacy value
             setTransformPivot(ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE, Float.NaN, Float.NaN)
 
-            val clockController = keyguardClockViewModel.currentClock.value
-            val smallClockViewHeight =
-                clockController?.smallClock?.view?.let { view ->
-                    val height = if (view.height > 0) view.height else view.measuredHeight
-                    if (height > 0) height
-                    else context.resources.getDimensionPixelSize(clocksR.dimen.small_clock_height)
-                } ?: context.resources.getDimensionPixelSize(clocksR.dimen.small_clock_height)
-            var smallClockBottom =
-                keyguardClockViewModel.getSmallClockTopMargin() + smallClockViewHeight
-            if (!keyguardClockViewModel.isLargeClockVisible.value) {
-                clockController?.smallClock?.layout?.views?.forEach { v ->
-                    if (v.visibility != View.GONE) {
-                        val bottom = if (v.bottom > 0) v.bottom else 0
-                        if (bottom > smallClockBottom) {
-                            smallClockBottom = bottom
-                        }
-                    }
-                    if (supplementalLayoutListeners[v] == null) {
-                        val listener =
-                            View.OnLayoutChangeListener {
-                                view,
-                                _,
-                                _,
-                                _,
-                                newBottom,
-                                _,
-                                _,
-                                _,
-                                oldBottom ->
-                                if (newBottom != oldBottom) {
-                                    blueprintInteractor.get().refreshBlueprint()
-                                }
-                            }
-                        supplementalLayoutListeners[v] = listener
-                        v.addOnLayoutChangeListener(listener)
-                    }
-                }
-            }
+            val smallClockBottom =
+                keyguardClockViewModel.getSmallClockTopMargin() +
+                    context.resources.getDimensionPixelSize(clocksR.dimen.small_clock_height)
             val marginBetweenSmartspaceAndNotification =
                 context.resources.getDimensionPixelSize(
                     R.dimen.keyguard_status_view_bottom_margin
@@ -294,12 +275,7 @@ constructor(
                         0
                     }
 
-            val baseSmallClockBottom =
-                keyguardClockViewModel.getSmallClockTopMargin() + smallClockViewHeight
-            if (
-                keyguardClockViewModel.shouldDateWeatherBeBelowSmallClock.value &&
-                    smallClockBottom <= baseSmallClockBottom
-            ) {
+            if (keyguardClockViewModel.shouldDateWeatherBeBelowSmallClock.value) {
                 val dateWeatherSmartspaceHeight =
                     context.resources
                         .getDimensionPixelSize(clocksR.dimen.date_weather_view_height)
@@ -313,26 +289,6 @@ constructor(
                 clockInteractor.setNotificationStackDefaultTop(
                     (smallClockBottom + marginBetweenSmartspaceAndNotification).toFloat()
                 )
-            }
-
-            if (!keyguardClockViewModel.isLargeClockVisible.value) {
-                val extraViewIds =
-                    clockController
-                        ?.smallClock
-                        ?.layout
-                        ?.views
-                        ?.filter { it.visibility != View.GONE && it.id != ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL }
-                        ?.map { it.id }
-                        ?.filter { it != 0 }
-                        .orEmpty()
-                if (extraViewIds.isNotEmpty()) {
-                    try {
-                        val barrierId = R.id.smart_space_barrier_bottom
-                        val existing = constraints.getReferencedIds(barrierId).toList()
-                        val merged = (existing + extraViewIds).distinct().toIntArray()
-                        constraints.createBarrier(barrierId, Barrier.BOTTOM, 0, *merged)
-                    } catch (_: Exception) {}
-                }
             }
         }
 

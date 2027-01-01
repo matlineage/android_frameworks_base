@@ -40,6 +40,7 @@ import com.android.systemui.shared.clocks.controller.FlexClockController.Compani
 private val TAG = DefaultClockProvider::class.simpleName
 const val DEFAULT_CLOCK_ID = "DEFAULT"
 const val FLEX_CLOCK_ID = "DIGITAL_CLOCK_FLEX"
+// Was a separate clock before the default clock could show the world clock
 const val WORLD_CLOCK_ID = "DIGITAL_CLOCK_WORLD"
 
 /** Provides the default system clock */
@@ -61,7 +62,7 @@ constructor(
         return listOf(
             ClockMetadata(DEFAULT_CLOCK_ID),
             ClockMetadata(FLEX_CLOCK_ID, isDeprecated = true, replacementTarget = DEFAULT_CLOCK_ID),
-            ClockMetadata(WORLD_CLOCK_ID),
+            ClockMetadata(WORLD_CLOCK_ID, isDeprecated = true, replacementTarget = DEFAULT_CLOCK_ID),
         )
     }
 
@@ -77,7 +78,7 @@ constructor(
             TypefaceCache<Unit>(buffers.infraMessageBuffer, NUM_CLOCK_FONT_ANIMATION_STEPS) {
                 FLEX_TYPEFACE
             }
-        val flexClockContext =
+        return FlexClockController(
             FlexClockContext(
                 typefaceCache,
                 ClockContextImpl(
@@ -89,15 +90,9 @@ constructor(
                     timeKeeperFactory(),
                     isAnimationEnabled = true,
                 ),
-            )
-        return if (settings.clockId == WORLD_CLOCK_ID) {
-            com.android.systemui.shared.clocks.controller.WorldClockFlexController(
-                flexClockContext,
-                buffers,
-            )
-        } else {
-            FlexClockController(flexClockContext, buffers)
-        }
+            ),
+            buffers,
+        )
     }
 
     override fun getClockPickerConfig(settings: ClockSettings): ClockPickerConfig {
@@ -106,16 +101,10 @@ constructor(
         }
 
         val fontAxes = getDefaultAxes(settings).merge(settings.axes)
-        val isWorldClock = settings.clockId == WORLD_CLOCK_ID
         return ClockPickerConfig(
             settings.clockId ?: DEFAULT_CLOCK_ID,
-            resources.getString(
-                if (isWorldClock) R.string.clock_world_name else R.string.clock_default_name
-            ),
-            resources.getString(
-                if (isWorldClock) R.string.clock_world_description
-                else R.string.clock_default_description
-            ),
+            resources.getString(R.string.clock_default_name),
+            resources.getString(R.string.clock_default_description),
             resources.getDrawable(R.drawable.clock_default_thumbnail, null),
             isReactiveToTone = true,
             axes = fontAxes,

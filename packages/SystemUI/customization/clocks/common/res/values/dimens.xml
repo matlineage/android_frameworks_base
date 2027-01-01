@@ -59,4 +59,6 @@
     <dimen name="world_clock_time_text_size_12h">24sp</dimen>
     <dimen name="world_clock_time_text_size_24h">36sp</dimen>
     <dimen name="world_clock_label_text_size">12sp</dimen>
+    <dimen name="world_clock_time_margin_end">12dp</dimen>
+    <dimen name="world_clock_row_margin_bottom">6dp</dimen>
 </resources>

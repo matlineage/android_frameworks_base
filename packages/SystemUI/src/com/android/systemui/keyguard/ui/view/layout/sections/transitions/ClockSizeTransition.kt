@@ -29,6 +29,7 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver.OnPreDrawListener
 import com.android.app.animation.Interpolators
 import com.android.systemui.customization.clocks.ClockLogger.Companion.getVisText
+import com.android.systemui.customization.clocks.R as clocksR
 import com.android.systemui.keyguard.ui.view.layout.blueprints.transitions.IntraBlueprintTransition
 import com.android.systemui.keyguard.ui.view.layout.blueprints.transitions.IntraBlueprintTransition.Type
 import com.android.systemui.keyguard.ui.view.layout.sections.transitions.ClockSizeTransition.SmartspaceMoveTransition.Companion.STATUS_AREA_MOVE_DOWN_MILLIS
@@ -325,6 +326,7 @@ class ClockSizeTransition(
             } else {
                 logger.i("Adding small clock")
                 addTarget(ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL)
+                addTarget(clocksR.id.lockscreen_world_clock_rows)
                 if (!viewModel.shouldDateWeatherBeBelowSmallClock.value) {
                     addTarget(sharedR.id.date_smartspace_view)
                 }
