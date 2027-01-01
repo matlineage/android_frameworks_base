@@ -159,6 +159,56 @@ class DozingTransitionFlowsTest : SysuiTestCase() {
         }
 
     @Test
+    fun lockscreenAlpha_fromGone_ignoresDozeStateAfterWakeup() =
+        testScope.runTest {
+            val lockscreenAlpha by collectLastValue(underTest.lockscreenAlpha(KeyguardState.GONE))
+            kosmos.fakeKeyguardTransitionRepository.sendTransitionStep(
+                TransitionStep(KeyguardState.GONE, KeyguardState.DOZING, 0f, STARTED)
+            )
+            runCurrent()
+            kosmos.fakeKeyguardRepository.setDozeTransitionModel(
+                DozeTransitionModel(to = DozeStateModel.DOZE_PULSING)
+            )
+            runCurrent()
+            assertThat(lockscreenAlpha).isEqualTo(1f)
+
+            kosmos.fakeKeyguardTransitionRepository.sendTransitionStep(
+                TransitionStep(KeyguardState.DOZING, KeyguardState.LOCKSCREEN, 0f, STARTED)
+            )
+            runCurrent()
+            kosmos.fakeKeyguardRepository.setDozeTransitionModel(
+                DozeTransitionModel(to = DozeStateModel.DOZE)
+            )
+            runCurrent()
+            assertThat(lockscreenAlpha).isEqualTo(1f)
+        }
+
+    @Test
+    fun nonAuthUIAlpha_fromGone_ignoresDozeStateAfterWakeup() =
+        testScope.runTest {
+            val nonAuthUIAlpha by collectLastValue(underTest.nonAuthUIAlpha(KeyguardState.GONE))
+            kosmos.fakeKeyguardTransitionRepository.sendTransitionStep(
+                TransitionStep(KeyguardState.GONE, KeyguardState.DOZING, 0f, STARTED)
+            )
+            runCurrent()
+            kosmos.fakeKeyguardRepository.setDozeTransitionModel(
+                DozeTransitionModel(to = DozeStateModel.DOZE_PULSING)
+            )
+            runCurrent()
+            assertThat(nonAuthUIAlpha).isEqualTo(1f)
+
+            kosmos.fakeKeyguardTransitionRepository.sendTransitionStep(
+                TransitionStep(KeyguardState.DOZING, KeyguardState.LOCKSCREEN, 0f, STARTED)
+            )
+            runCurrent()
+            kosmos.fakeKeyguardRepository.setDozeTransitionModel(
+                DozeTransitionModel(to = DozeStateModel.DOZE_PULSING_AUTH_UI)
+            )
+            runCurrent()
+            assertThat(nonAuthUIAlpha).isEqualTo(1f)
+        }
+
+    @Test
     fun nonAuthUIAlpha_dozing_dozePulsing() =
         testScope.runTest {
             val nonAuthUIAlpha by collectLastValue(underTest.nonAuthUIAlpha(null))

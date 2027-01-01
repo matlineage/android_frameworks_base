@@ -32,7 +32,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -58,10 +57,11 @@ constructor(
      * @param from if null, returns lockscreenAlpha for ANY => DOZING
      */
     fun lockscreenAlpha(from: KeyguardState?): Flow<Float> {
+        // Look at every transition, so that the next one always ends the updates for DOZING. The
+        // doze state can still change after the device woke up, and would then hide the lockscreen.
         return keyguardTransitionInteractor.startedKeyguardTransitionStep
-            .filter { from == null || it.from == from }
             .flatMapLatest {
-                if (it.to == DOZING) {
+                if (it.to == DOZING && (from == null || it.from == from)) {
                     keyguardInteractor.dozeTransitionModel
                         .map { dozeModel -> dozeModel.to.lockscreenAlpha() }
                         .filterNotNull()
@@ -102,9 +102,11 @@ constructor(
      */
     private fun nonAuthUIAlpha(from: KeyguardState?, useDelay: Boolean): Flow<Float> {
         return keyguardTransitionInteractor.startedKeyguardTransitionStep
-            .filter { from == null || it.from == from }
             .flatMapLatest { startedKeyguardTransitionStep ->
-                if (startedKeyguardTransitionStep.to == DOZING) {
+                if (from != null && startedKeyguardTransitionStep.from != from) {
+                    // See lockscreenAlpha
+                    emptyFlow()
+                } else if (startedKeyguardTransitionStep.to == DOZING) {
                     keyguardInteractor.dozeTransitionModel
                         .map { dozeModel -> dozeModel.to.nonAuthUIAlpha() }
                         .filterNotNull()
