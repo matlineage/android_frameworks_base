@@ -16,9 +16,6 @@
 
 package com.android.systemui.keyguard.data.repository
 
-import android.content.res.Resources
-import android.provider.Settings
-import android.testing.TestableResources
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.keyguard.ClockEventController
@@ -28,12 +25,9 @@ import com.android.systemui.coroutines.collectLastValue
 import com.android.systemui.flags.FakeFeatureFlagsClassic
 import com.android.systemui.flags.Flags
 import com.android.systemui.keyguard.shared.model.ClockSizeSetting
-import com.android.systemui.kosmos.testDispatcher
 import com.android.systemui.kosmos.testScope
-import com.android.systemui.res.R
 import com.android.systemui.shared.clocks.ClockRegistry
 import com.android.systemui.testKosmos
-import com.android.systemui.util.settings.fakeSettings
 import com.google.common.truth.Truth
 import kotlin.test.Test
 import kotlinx.coroutines.test.runTest
@@ -47,36 +41,25 @@ import org.mockito.MockitoAnnotations
 class KeyguardClockRepositoryTest : SysuiTestCase() {
 
     private val kosmos = testKosmos()
-    private val dispatcher = kosmos.testDispatcher
     private val scope = kosmos.testScope
-    private val fakeSettings = kosmos.fakeSettings
 
     private lateinit var underTest: KeyguardClockRepository
     @Mock private lateinit var clockRegistry: ClockRegistry
     @Mock private lateinit var clockEventController: ClockEventController
     private val fakeFeatureFlagsClassic = FakeFeatureFlagsClassic()
 
-    @Mock private lateinit var resources: Resources
     @Mock private lateinit var configRepo: ConfigurationRepository
-    private lateinit var testableResources: TestableResources
 
     @Before
     fun setup() {
         MockitoAnnotations.initMocks(this)
 
         fakeFeatureFlagsClassic.set(Flags.LOCKSCREEN_ENABLE_LANDSCAPE, true)
-        testableResources = mContext.getOrCreateTestableResources()
-        testableResources.addOverride(
-            com.android.internal.R.integer.config_doublelineClockDefault,
-            1,
-        )
 
         underTest =
             KeyguardClockRepositoryImpl(
-                fakeSettings,
                 clockRegistry,
                 clockEventController,
-                dispatcher,
                 scope.backgroundScope,
                 context,
                 configRepo,
@@ -85,18 +68,9 @@ class KeyguardClockRepositoryTest : SysuiTestCase() {
     }
 
     @Test
-    fun testSelectedClockSize_small() =
+    fun testSelectedClockSize_isSmall() =
         scope.runTest {
-            fakeSettings.putInt(Settings.Secure.LOCKSCREEN_USE_DOUBLE_LINE_CLOCK, 0)
             val value = collectLastValue(underTest.selectedClockSize)
             Truth.assertThat(value()).isEqualTo(ClockSizeSetting.SMALL)
-        }
-
-    @Test
-    fun testSelectedClockSize_dynamic() =
-        scope.runTest {
-            fakeSettings.putInt(Settings.Secure.LOCKSCREEN_USE_DOUBLE_LINE_CLOCK, 1)
-            val value = collectLastValue(underTest.selectedClockSize)
-            Truth.assertThat(value()).isEqualTo(ClockSizeSetting.DYNAMIC)
         }
 }

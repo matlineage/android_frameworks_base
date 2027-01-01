@@ -17,14 +17,11 @@
 package com.android.systemui.keyguard.data.repository
 
 import android.content.Context
-import android.os.UserHandle
-import android.provider.Settings
 import com.android.keyguard.ClockEventController
 import com.android.systemui.animation.GSFAxes
 import com.android.systemui.common.ui.data.repository.ConfigurationRepository
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
-import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.flags.FeatureFlagsClassic
 import com.android.systemui.flags.Flags
 import com.android.systemui.keyguard.shared.model.ClockSize
@@ -35,10 +32,7 @@ import com.android.systemui.res.R
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shared.clocks.ClockRegistry
-import com.android.systemui.util.settings.SecureSettings
-import com.android.systemui.util.settings.SettingsProxyExt.observerFlow
 import javax.inject.Inject
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -50,9 +44,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.withContext
 
 interface KeyguardClockRepository {
     /**
@@ -62,7 +54,7 @@ interface KeyguardClockRepository {
      */
     val clockSize: StateFlow<ClockSize>
 
-    /** clock size selected in picker, DYNAMIC or SMALL */
+    /** always SMALL, there is no setting for it */
     val selectedClockSize: StateFlow<ClockSizeSetting>
 
     /** clock id, selected from clock carousel in wallpaper picker */
@@ -83,10 +75,8 @@ interface KeyguardClockRepository {
 class KeyguardClockRepositoryImpl
 @Inject
 constructor(
-    private val secureSettings: SecureSettings,
     private val clockRegistry: ClockRegistry,
     override val clockEventController: ClockEventController,
-    @Background private val backgroundDispatcher: CoroutineDispatcher,
     @Application private val applicationScope: CoroutineScope,
     @ShadeDisplayAware private val context: Context,
     @ShadeDisplayAware configurationRepository: ConfigurationRepository,
@@ -113,19 +103,9 @@ constructor(
         _clockSize.value = size
     }
 
+    // The large clock that changes its size with the content of the lock screen is not used
     override val selectedClockSize: StateFlow<ClockSizeSetting> =
-        secureSettings
-            .observerFlow(
-                names = arrayOf(Settings.Secure.LOCKSCREEN_USE_DOUBLE_LINE_CLOCK),
-                userId = UserHandle.USER_ALL,
-            )
-            .onStart { emit(Unit) } // Forces an initial update.
-            .map { withContext(backgroundDispatcher) { getClockSize() } }
-            .stateIn(
-                scope = applicationScope,
-                started = SharingStarted.WhileSubscribed(),
-                initialValue = getClockSize(),
-            )
+        MutableStateFlow(ClockSizeSetting.SMALL).asStateFlow()
 
     override val currentClockId: Flow<ClockId> =
         callbackFlow {
@@ -159,16 +139,4 @@ constructor(
                 started = SharingStarted.WhileSubscribed(),
                 initialValue = null,
             )
-
-    private fun getClockSize(): ClockSizeSetting {
-        return ClockSizeSetting.fromSettingValue(
-            secureSettings.getIntForUser(
-                Settings.Secure.LOCKSCREEN_USE_DOUBLE_LINE_CLOCK,
-                context.resources.getInteger(
-                    com.android.internal.R.integer.config_doublelineClockDefault
-                ),
-                UserHandle.USER_CURRENT,
-            )
-        )
-    }
 }

@@ -71,11 +71,7 @@ constructor(
     private val isOnAod: Flow<Boolean> =
         keyguardTransitionInteractor.currentKeyguardState.map { it == AOD }
 
-    /**
-     * The clock size setting explicitly selected by the user. When it is `SMALL`, the large clock
-     * is never shown. When it is `DYNAMIC`, the clock size gets determined based on a combination
-     * of system signals.
-     */
+    /** Always `SMALL`, so the large clock is never shown. */
     val selectedClockSize: StateFlow<ClockSizeSetting> = keyguardClockRepository.selectedClockSize
 
     val forcedClockSize: Flow<ClockSize?> = keyguardClockRepository.forcedClockSize
@@ -135,7 +131,7 @@ constructor(
             .stateIn(
                 scope = applicationScope,
                 started = SharingStarted.Eagerly,
-                initialValue = ClockSize.LARGE,
+                initialValue = ClockSize.SMALL,
             )
 
     val clockShouldBeCentered: Flow<Boolean> =
