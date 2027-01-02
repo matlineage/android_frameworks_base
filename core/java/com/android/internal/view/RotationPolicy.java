@@ -176,9 +176,7 @@ public final class RotationPolicy {
             int userRotationAngles, boolean allowAllRotations) {
         if (userRotationAngles < 0) {
             // Not set by user so use these defaults
-            userRotationAngles = allowAllRotations ?
-                    (1 | 2 | 4 | 8) : // All angles
-                    (1 | 2 | 8); // All except 180
+            userRotationAngles = getDefaultRotationAngles(allowAllRotations);
         }
         // Angles are relative to the default rotation
         rotation = (rotation - defaultRotation + 4) % 4;
@@ -193,6 +191,43 @@ public final class RotationPolicy {
                 return (userRotationAngles & 8) != 0;
         }
         return false;
+    }
+
+    private static int getDefaultRotationAngles(boolean allowAllRotations) {
+        return allowAllRotations
+                ? (1 | 2 | 4 | 8) // All angles
+                : (1 | 2 | 8); // All except 180
+    }
+
+    private static int getRotationAngles(Context context) {
+        final int userRotationAngles = Settings.System.getIntForUser(context.getContentResolver(),
+                Settings.System.ACCELEROMETER_ROTATION_ANGLES, -1, UserHandle.USER_CURRENT);
+        if (userRotationAngles >= 0) {
+            return userRotationAngles;
+        }
+        return getDefaultRotationAngles(context.getResources().getBoolean(
+                com.android.internal.R.bool.config_allowAllRotations));
+    }
+
+    /**
+     * Returns true if auto-rotate may turn the screen upside down.
+     */
+    public static boolean isUpsideDownAllowed(Context context) {
+        return (getRotationAngles(context) & 4) != 0;
+    }
+
+    /**
+     * Sets whether auto-rotate may turn the screen upside down. The other angles are kept.
+     */
+    public static void setUpsideDownAllowed(Context context, boolean allowed) {
+        int angles = getRotationAngles(context);
+        angles = allowed ? (angles | 4) : (angles & ~4);
+        if (angles == 0) {
+            // Without any angle left the screen could not rotate back
+            angles = 1;
+        }
+        Settings.System.putIntForUser(context.getContentResolver(),
+                Settings.System.ACCELEROMETER_ROTATION_ANGLES, angles, UserHandle.USER_CURRENT);
     }
 
     public static boolean isCurrentRotationAllowed(Context context) {

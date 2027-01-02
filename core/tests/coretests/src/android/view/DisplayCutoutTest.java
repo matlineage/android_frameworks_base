@@ -535,10 +535,10 @@ public class DisplayCutoutTest {
     @Test
     public void testGetRotatedBounds_top_rot180() {
         int displayW = 500, displayH = 1000;
-        DisplayCutout expected = new DisplayCutout(Insets.of(20, 0, 20, 100),
-                ZERO_RECT, ZERO_RECT, ZERO_RECT,
-                new Rect(displayW - 75, displayH - 100, displayW - 50, displayH - 0),
-                Insets.of(20, 0, 20, 0), createParserInfo(ROTATION_180));
+        // Upside down portrait keeps the cutout of upright portrait.
+        DisplayCutout expected = new DisplayCutout(Insets.of(20, 100, 20, 0),
+                ZERO_RECT, new Rect(50, 0, 75, 100), ZERO_RECT, ZERO_RECT,
+                Insets.of(20, 0, 20, 0));
         DisplayCutout cutout = new DisplayCutout(Insets.of(20, 100, 20, 0),
                 ZERO_RECT, new Rect(50, 0, 75, 100), ZERO_RECT, ZERO_RECT,
                 Insets.of(20, 0, 20, 0));
@@ -562,10 +562,10 @@ public class DisplayCutoutTest {
     @Test
     public void testGetRotatedBounds_top_rot90to180() {
         int displayW = 500, displayH = 1000;
-        DisplayCutout expected = new DisplayCutout(Insets.of(20, 0, 20, 100),
-                ZERO_RECT, ZERO_RECT, ZERO_RECT,
-                new Rect(displayW - 75, displayH - 100, displayW - 50, displayH - 0),
-                Insets.of(20, 0, 20, 0), createParserInfo(ROTATION_180));
+        // Upside down portrait keeps the cutout of upright portrait.
+        DisplayCutout expected = new DisplayCutout(Insets.of(20, 100, 20, 0),
+                ZERO_RECT, new Rect(50, 0, 75, 100), ZERO_RECT, ZERO_RECT,
+                Insets.of(20, 0, 20, 0), createParserInfo(ROTATION_0));
         DisplayCutout cutout = new DisplayCutout(Insets.of(100, 20, 0, 20),
                 new Rect(0, displayW - 75, 100, displayW - 50), ZERO_RECT, ZERO_RECT, ZERO_RECT,
                 Insets.of(0, 20, 0, 20));
@@ -573,6 +573,27 @@ public class DisplayCutoutTest {
         DisplayCutout rotated = cutout.getRotated(displayH, displayW, ROTATION_90, ROTATION_180);
         assertEquals(expected, rotated);
     }
+
+    @Test
+    public void testGetRotatedBounds_top_rot180to90() {
+        int displayW = 500, displayH = 1000;
+        DisplayCutout cutout = new DisplayCutout(Insets.of(20, 100, 20, 0),
+                ZERO_RECT, new Rect(50, 0, 75, 100), ZERO_RECT, ZERO_RECT,
+                Insets.of(20, 0, 20, 0));
+        assertEquals(cutout.getRotated(displayW, displayH, ROTATION_0, ROTATION_90),
+                cutout.getRotated(displayW, displayH, ROTATION_180, ROTATION_90));
+    }
+
+    @Test
+    public void testGetRotatedBounds_naturalLandscape_rot180() {
+        int displayW = 1000, displayH = 500;
+        DisplayCutout cutout = new DisplayCutout(Insets.of(0, 100, 0, 0),
+                ZERO_RECT, new Rect(50, 0, 75, 100), ZERO_RECT, ZERO_RECT, Insets.NONE);
+        DisplayCutout rotated = cutout.getRotated(displayW, displayH, ROTATION_0, ROTATION_180);
+        assertEquals(0, rotated.getSafeInsetTop());
+        assertEquals(100, rotated.getSafeInsetBottom());
+    }
+
     @Test
     public void testGetRotatedCutoutWithOverride_top_rot0() {
         int displayW = 500, displayH = 1000;
@@ -608,10 +629,10 @@ public class DisplayCutoutTest {
         int displayW = 500, displayH = 1000;
         final int[] sideOverrides = new int[] {BOUNDS_POSITION_TOP, BOUNDS_POSITION_BOTTOM,
                 BOUNDS_POSITION_BOTTOM, BOUNDS_POSITION_TOP};
-        DisplayCutout expected = new DisplayCutout(Insets.of(20, 0, 20, 100),
-                ZERO_RECT, ZERO_RECT, ZERO_RECT,
-                new Rect(displayW - 75, displayH - 100, displayW - 50, displayH - 0),
-                Insets.of(20, 0, 20, 0), createParserInfo(ROTATION_180), sideOverrides);
+        // Upside down portrait keeps the cutout of upright portrait.
+        DisplayCutout expected = new DisplayCutout(Insets.of(20, 100, 20, 0),
+                ZERO_RECT, new Rect(50, 0, 75, 100), ZERO_RECT, ZERO_RECT,
+                Insets.of(20, 0, 20, 0), null, sideOverrides);
         DisplayCutout cutout = new DisplayCutout(Insets.of(20, 100, 20, 0),
                 ZERO_RECT, new Rect(50, 0, 75, 100), ZERO_RECT, ZERO_RECT,
                 Insets.of(20, 0, 20, 0), null, sideOverrides);
@@ -639,10 +660,10 @@ public class DisplayCutoutTest {
         int displayW = 500, displayH = 1000;
         final int[] sideOverrides = new int[] {BOUNDS_POSITION_TOP, BOUNDS_POSITION_BOTTOM,
                 BOUNDS_POSITION_BOTTOM, BOUNDS_POSITION_TOP};
-        DisplayCutout expected = new DisplayCutout(Insets.of(20, 0, 20, 100),
-                ZERO_RECT, ZERO_RECT, ZERO_RECT,
-                new Rect(displayW - 75, displayH - 100, displayW - 50, displayH - 0),
-                Insets.of(20, 0, 20, 0), createParserInfo(ROTATION_180),
+        // Upside down portrait keeps the cutout of upright portrait.
+        DisplayCutout expected = new DisplayCutout(Insets.of(20, 100, 20, 0),
+                ZERO_RECT, new Rect(50, 0, 75, 100), ZERO_RECT, ZERO_RECT,
+                Insets.of(20, 0, 20, 0), createParserInfo(ROTATION_0),
                 sideOverrides);
         DisplayCutout cutout = new DisplayCutout(Insets.of(0, 20, 0, 75),
                 ZERO_RECT, ZERO_RECT, ZERO_RECT, new Rect(0, displayW - 75, 100, displayW - 50),

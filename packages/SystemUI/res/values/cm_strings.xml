@@ -97,6 +97,10 @@
     <string name="accessibility_quick_settings_profiles_off">Profiles off.</string>
     <string name="accessibility_quick_settings_profiles">Profile: <xliff:g id="profile" example="Default">%s</xliff:g>.</string>
 
+    <!-- Upside down rotation QS tile -->
+    <string name="quick_settings_upside_down_label">Rotate upside down</string>
+    <string name="quick_settings_upside_down_auto_rotate_off">Auto-rotate is off</string>
+
     <!-- USB tethering QS tile -->
     <string name="quick_settings_usb_tether_label">USB tethering</string>
 

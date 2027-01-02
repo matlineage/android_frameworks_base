@@ -28,6 +28,7 @@ import com.android.systemui.qs.tiles.PowerShareTile
 import com.android.systemui.qs.tiles.ProfilesTile
 import com.android.systemui.qs.tiles.ReadingModeTile
 import com.android.systemui.qs.tiles.SyncTile
+import com.android.systemui.qs.tiles.UpsideDownTile
 import com.android.systemui.qs.tiles.UsbTetherTile
 import com.android.systemui.qs.tiles.VpnTile
 import com.android.systemui.qs.tiles.base.shared.model.QSTileConfig
@@ -90,6 +91,12 @@ interface LineageModule {
     @StringKey(SyncTile.TILE_SPEC)
     fun bindSyncTile(syncTile: SyncTile): QSTileImpl<*>
 
+    /** Inject UpsideDownTile into tileMap in QSModule */
+    @Binds
+    @IntoMap
+    @StringKey(UpsideDownTile.TILE_SPEC)
+    fun bindUpsideDownTile(upsideDownTile: UpsideDownTile): QSTileImpl<*>
+
     /** Inject UsbTetherTile into tileMap in QSModule */
     @Binds
     @IntoMap
@@ -111,6 +118,7 @@ interface LineageModule {
         const val PROFILES_TILE_SPEC = "profiles"
         const val READING_MODE_TILE_SPEC = "reading_mode"
         const val SYNC_TILE_SPEC = "sync"
+        const val UPSIDE_DOWN_TILE_SPEC = "upside_down"
         const val USB_TETHER_TILE_SPEC = "usb_tether"
         const val VPN_TILE_SPEC = "vpn"
 
@@ -232,6 +240,21 @@ interface LineageModule {
                     ),
                 instanceId = uiEventLogger.getNewInstanceId(),
                 category = TileCategory.CONNECTIVITY,
+            )
+
+        @Provides
+        @IntoMap
+        @StringKey(UPSIDE_DOWN_TILE_SPEC)
+        fun provideUpsideDownTileConfig(uiEventLogger: QsEventLogger): QSTileConfig =
+            QSTileConfig(
+                tileSpec = TileSpec.create(UPSIDE_DOWN_TILE_SPEC),
+                uiConfig =
+                    QSTileUIConfig.Resource(
+                        iconRes = R.drawable.ic_qs_upside_down,
+                        labelRes = R.string.quick_settings_upside_down_label
+                    ),
+                instanceId = uiEventLogger.getNewInstanceId(),
+                category = TileCategory.DISPLAY,
             )
 
         @Provides

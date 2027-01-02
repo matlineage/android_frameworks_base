@@ -27,6 +27,7 @@ import static android.internal.perfetto.protos.Displaycutout.DisplayCutoutProto.
 import static android.util.DisplayMetrics.DENSITY_DEFAULT;
 import static android.util.DisplayMetrics.DENSITY_DEVICE_STABLE;
 import static android.view.Surface.ROTATION_0;
+import static android.view.Surface.ROTATION_180;
 import static android.view.Surface.ROTATION_270;
 
 import static com.android.internal.annotations.VisibleForTesting.Visibility.PRIVATE;
@@ -1304,12 +1305,26 @@ public final class DisplayCutout {
 
     /**
      * @return a copy of this cutout that has been rotated for a display in toRotation.
+     *
+     * Upside down portrait gets the same cutout as upright portrait, as if the camera turned with
+     * the picture. That keeps the bars and the apps laid out exactly like in upright portrait,
+     * instead of reserving space for the camera at the bottom.
      * @hide
      */
     public DisplayCutout getRotated(int startWidth, int startHeight,
             int fromRotation, int toRotation) {
         if (this == DisplayCutout.NO_CUTOUT) {
             return DisplayCutout.NO_CUTOUT;
+        }
+        final boolean naturalPortrait = (fromRotation % 2) == 0
+                ? startWidth < startHeight : startWidth > startHeight;
+        if (naturalPortrait && (fromRotation == ROTATION_180 || toRotation == ROTATION_180)) {
+            final int from = fromRotation == ROTATION_180 ? ROTATION_0 : fromRotation;
+            final int to = toRotation == ROTATION_180 ? ROTATION_0 : toRotation;
+            if (from == to) {
+                return replaceSafeInsets(computeSafeInsets(startWidth, startHeight, this));
+            }
+            return getRotated(startWidth, startHeight, from, to);
         }
         final int rotation = RotationUtils.deltaRotation(fromRotation, toRotation);
         if (rotation == ROTATION_0) {
