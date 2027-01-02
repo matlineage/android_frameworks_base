@@ -1091,6 +1091,10 @@ android_app {
         "SystemUI_optimized_defaults",
         "wmshell_defaults",
     ],
+    // Android doesn't allow removing an update of SystemUI, because it is the lock screen, and
+    // prefers an installed update over a system app of the same version. This has to be higher than
+    // the version of any SystemUI that was installed for testing, to let the next build replace it.
+    aaptflags: ["--version-code 38"],
     static_libs: [
         "SystemUI-application",
     ],
