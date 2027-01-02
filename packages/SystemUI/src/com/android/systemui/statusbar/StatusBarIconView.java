@@ -105,8 +105,6 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
     private static final float COUNT_GAP = 0.05f;
     /** How far the count is from the center of the view to its outer edges. */
     private static final float COUNT_OFFSET = 0.48f;
-    private static final int COUNT_BACKGROUND_COLOR = 0xFFE53935;
-    private static final int COUNT_TEXT_COLOR = Color.WHITE;
 
     public static final int STATE_ICON = 0;
     public static final int STATE_DOT = 1;
@@ -685,7 +683,7 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
         }
     }
 
-    /** Draws the notification count in the bottom corner. */
+    /** Draws the notification count in the bottom corner, in the color of the status bar icons. */
     private void drawCount(Canvas canvas) {
         if (mCountPaint == null) {
             mCountPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -719,9 +717,11 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
                 height / 2 + gap, height / 2 + gap, paint);
         paint.setBlendMode(null);
 
-        paint.setColor(COUNT_BACKGROUND_COLOR);
+        final int color = ColorUtils.setAlphaComponent(
+                NotificationUtils.interpolateColors(mDecorColor, Color.WHITE, mDozeAmount), 255);
+        paint.setColor(color);
         canvas.drawRoundRect(left, top, left + width, bottom, height / 2, height / 2, paint);
-        paint.setColor(COUNT_TEXT_COLOR);
+        paint.setColor(ColorUtils.calculateLuminance(color) > 0.5 ? Color.BLACK : Color.WHITE);
         mCountPath.offset(left + width / 2 - mCountPathBounds.centerX(),
                 top + height / 2 - mCountPathBounds.centerY());
         canvas.drawPath(mCountPath, paint);
@@ -777,7 +777,7 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
         if (mDotPaint.getColor() != color) {
             mDotPaint.setColor(color);
 
-            if (mDotAppearAmount != 0) {
+            if (mDotAppearAmount != 0 || mCountText != null) {
                 invalidate();
             }
         }
