@@ -89,6 +89,8 @@ public class SystemSettings {
                 Settings.System.NOTIFICATION_SOUND,
                 Settings.System.ACCELEROMETER_ROTATION,
                 Settings.System.SHOW_BATTERY_PERCENT,
+                Settings.System.LOCKSCREEN_CLOCK_SHOW_SECONDS,
+                Settings.System.LOCKSCREEN_WORLD_CLOCK,
                 Settings.System.ALARM_VIBRATION_INTENSITY,
                 Settings.System.MEDIA_VIBRATION_INTENSITY,
                 Settings.System.NOTIFICATION_VIBRATION_INTENSITY,

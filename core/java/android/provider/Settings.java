@@ -6813,6 +6813,25 @@ public final class Settings {
         public static final String STATUSBAR_NOTIF_COUNT = "statusbar_notif_count";
 
         /**
+         * Whether to show the seconds on the lock screen clock. Also changed by the Clock app.
+         *    0 - Don't show them
+         *    1 - Show them (default)
+         * @hide
+         */
+        @Readable
+        public static final String LOCKSCREEN_CLOCK_SHOW_SECONDS = "lockscreen_clock_show_seconds";
+
+        /**
+         * Whether to show the cities of the Clock app on the lock screen. Also changed by the Clock
+         * app.
+         *    0 - Don't show them
+         *    1 - Show them (default)
+         * @hide
+         */
+        @Readable
+        public static final String LOCKSCREEN_WORLD_CLOCK = "lockscreen_world_clock";
+
+        /**
          * Whether or not to enable multiple audio focus.
          * When enabled, requires more management by user over application playback activity,
          * for instance pausing media apps when another starts.
@@ -6981,6 +7000,9 @@ public final class Settings {
             PUBLIC_SETTINGS.add(SHOW_WEB_SUGGESTIONS);
             PUBLIC_SETTINGS.add(VIBRATE_WHEN_RINGING);
             PUBLIC_SETTINGS.add(APPLY_RAMPING_RINGER);
+            // Not public, but the Clock app has to be able to change them
+            PUBLIC_SETTINGS.add(LOCKSCREEN_CLOCK_SHOW_SECONDS);
+            PUBLIC_SETTINGS.add(LOCKSCREEN_WORLD_CLOCK);
         }
 
         /**
