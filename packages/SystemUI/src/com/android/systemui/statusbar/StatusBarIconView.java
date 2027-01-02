@@ -35,7 +35,9 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.Drawable;
@@ -103,6 +105,8 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
     private static final float COUNT_GAP = 0.05f;
     /** How far the count is from the center of the view to its outer edges. */
     private static final float COUNT_OFFSET = 0.48f;
+    private static final int COUNT_BACKGROUND_COLOR = 0xFFE53935;
+    private static final int COUNT_TEXT_COLOR = Color.WHITE;
 
     public static final int STATE_ICON = 0;
     public static final int STATE_DOT = 1;
@@ -170,7 +174,8 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
     /** How many notifications this icon stands for, or null to show the icon only. */
     @Nullable private String mCountText;
     @Nullable private Paint mCountPaint;
-    private final Rect mCountTextBounds = new Rect();
+    private final Path mCountPath = new Path();
+    private final RectF mCountPathBounds = new RectF();
     private Configuration mConfiguration;
     private boolean mNightMode;
     private float mIconScale = 1.0f;
@@ -680,22 +685,24 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
         }
     }
 
-    /** Draws the notification count in the bottom corner, in the color of the status bar icons. */
+    /** Draws the notification count in the bottom corner. */
     private void drawCount(Canvas canvas) {
         if (mCountPaint == null) {
             mCountPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             mCountPaint.setTypeface(Typeface.DEFAULT_BOLD);
-            mCountPaint.setTextAlign(Paint.Align.CENTER);
         }
         final Paint paint = mCountPaint;
         final float size = mNewStatusBarIconSize;
         paint.setTextSize(COUNT_TEXT_SIZE * size);
-        // All digits are equally high, so the count doesn't move when it changes
-        paint.getTextBounds("0", 0, 1, mCountTextBounds);
-        final float textHeight = mCountTextBounds.height();
-        final float height = textHeight + 2 * COUNT_PADDING * size;
-        final float width = Math.max(height, paint.measureText(mCountText)
-                + 2 * COUNT_PADDING * size);
+        // Always as high as a zero, so the background is the same for all numbers
+        paint.getTextPath("0", 0, 1, 0, 0, mCountPath);
+        mCountPath.computeBounds(mCountPathBounds, true /* exact */);
+        final float height = mCountPathBounds.height() + 2 * COUNT_PADDING * size;
+        // Use the outline of the text to center it. The font metrics include uneven space around
+        // the digits and text is aligned to whole pixels, which is visible at this size.
+        paint.getTextPath(mCountText, 0, mCountText.length(), 0, 0, mCountPath);
+        mCountPath.computeBounds(mCountPathBounds, true /* exact */);
+        final float width = Math.max(height, mCountPathBounds.width() + 3 * COUNT_PADDING * size);
 
         final float bottom = Math.min(getHeight(), getHeight() / 2f + COUNT_OFFSET * size);
         final float top = bottom - height;
@@ -712,12 +719,12 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
                 height / 2 + gap, height / 2 + gap, paint);
         paint.setBlendMode(null);
 
-        final int color = ColorUtils.setAlphaComponent(
-                NotificationUtils.interpolateColors(mDecorColor, Color.WHITE, mDozeAmount), 255);
-        paint.setColor(color);
+        paint.setColor(COUNT_BACKGROUND_COLOR);
         canvas.drawRoundRect(left, top, left + width, bottom, height / 2, height / 2, paint);
-        paint.setColor(ColorUtils.calculateLuminance(color) > 0.5 ? Color.BLACK : Color.WHITE);
-        canvas.drawText(mCountText, left + width / 2, bottom - (height - textHeight) / 2, paint);
+        paint.setColor(COUNT_TEXT_COLOR);
+        mCountPath.offset(left + width / 2 - mCountPathBounds.centerX(),
+                top + height / 2 - mCountPathBounds.centerY());
+        canvas.drawPath(mCountPath, paint);
     }
 
     @Override
@@ -770,7 +777,7 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
         if (mDotPaint.getColor() != color) {
             mDotPaint.setColor(color);
 
-            if (mDotAppearAmount != 0 || mCountText != null) {
+            if (mDotAppearAmount != 0) {
                 invalidate();
             }
         }
