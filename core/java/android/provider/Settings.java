@@ -12811,6 +12811,14 @@ public final class Settings {
         public static final String STATUS_BAR_SHOW_VIBRATE_ICON = "status_bar_show_vibrate_icon";
 
         /**
+         * Colon separated list of packages that stay upright when the screen may be turned upside
+         * down. If not set, the packages in config_keepUprightComponents are used.
+         *
+         * @hide
+         */
+        public static final String KEEP_UPRIGHT_PACKAGES = "keep_upright_packages";
+
+        /**
          * Specifies whether the web action API is enabled.
          *
          * @hide

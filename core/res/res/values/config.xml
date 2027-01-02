@@ -591,7 +591,8 @@
     <!-- Packages ("package") and activities ("package/full.class.Name") that are never shown upside
          down, also if the user allowed the upside down rotation. Camera apps are fixed to portrait
          and turn their own buttons and photos. The fingerprint screens need the finger at the
-         place where the sensor is when the device is held upright. -->
+         place where the sensor is when the device is held upright.
+         The packages are only the default, the user can choose others. -->
     <string-array name="config_keepUprightComponents" translatable="false">
         <item>org.lineageos.aperture</item>
         <item>com.transsion.camera</item>

@@ -213,8 +213,14 @@ public class DisplayRotation {
 
     private int mUserRotationAngles = -1;
 
-    /** Packages and activities that are never shown upside down. Loaded when first needed. */
+    /** Activities that are never shown upside down. Loaded when first needed. */
     private Set<String> mKeepUprightComponents;
+
+    /** Packages that are not shown upside down, which the user can choose. */
+    private volatile Set<String> mKeepUprightPackages = new ArraySet<>();
+
+    /** Whether the packages changed since the last orientation update. */
+    private volatile boolean mKeepUprightPackagesChanged;
 
     /** Whether the last orientation came from an activity that is never shown upside down. */
     private boolean mLastKeptUpright;
@@ -488,9 +494,10 @@ public class DisplayRotation {
     boolean updateOrientation(@ScreenOrientation int newOrientation, boolean forceUpdate) {
         final boolean keptUpright = isKeptUpright(getOrientationSourceActivity());
         if (newOrientation == mLastOrientation && keptUpright == mLastKeptUpright
-                && !forceUpdate) {
+                && !mKeepUprightPackagesChanged && !forceUpdate) {
             return false;
         }
+        mKeepUprightPackagesChanged = false;
         mLastKeptUpright = keptUpright;
         mLastOrientation = newOrientation;
         if (newOrientation != mCurrentAppOrientation) {
@@ -1152,10 +1159,14 @@ public class DisplayRotation {
                 || !isDefaultDisplay || isFixedToUserRotation()) {
             return rotation;
         }
-        if (orientation == ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
-                || orientation == ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
-                || orientation == ActivityInfo.SCREEN_ORIENTATION_FULL_USER) {
-            // The activity asked for it
+        if (orientation == ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT) {
+            // The activity can only be used this way
+            return rotation;
+        }
+        if ((orientation == ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                || orientation == ActivityInfo.SCREEN_ORIENTATION_FULL_USER)
+                && !isUpsideDownAllowedByUser()) {
+            // The activity asked for it, and the user doesn't use the upside down rotation
             return rotation;
         }
         return isKeptUpright(r) ? mPortraitRotation : rotation;
@@ -1177,7 +1188,7 @@ public class DisplayRotation {
             mKeepUprightComponents = components != null
                     ? new ArraySet<>(components) : new ArraySet<>();
         }
-        return mKeepUprightComponents.contains(r.mActivityComponent.getPackageName())
+        return mKeepUprightPackages.contains(r.mActivityComponent.getPackageName())
                 || mKeepUprightComponents.contains(r.mActivityComponent.flattenToString());
     }
 
@@ -1645,6 +1656,14 @@ public class DisplayRotation {
                 shouldUpdateRotation = true;
             }
 
+            final Set<String> keepUprightPackages =
+                    RotationPolicy.getKeepUprightPackages(mContext);
+            if (!mKeepUprightPackages.equals(keepUprightPackages)) {
+                mKeepUprightPackages = keepUprightPackages;
+                mKeepUprightPackagesChanged = true;
+                shouldUpdateRotation = true;
+            }
+
             final int userRotationMode = Settings.System.getIntForUser(resolver,
                     Settings.System.ACCELEROMETER_ROTATION, 0, UserHandle.USER_CURRENT) != 0
                             ? WindowManagerPolicy.USER_ROTATION_FREE
@@ -1704,6 +1723,7 @@ public class DisplayRotation {
 
         pw.print(prefix + "  mUserRotationAngles=" + mUserRotationAngles);
         pw.println(" mLastKeptUpright=" + mLastKeptUpright);
+        pw.println(prefix + "  mKeepUprightPackages=" + mKeepUprightPackages);
 
         pw.println(prefix + "  mSupportAutoRotation=" + mSupportAutoRotation);
         if (mOrientationListener != null) {
@@ -2266,6 +2286,9 @@ public class DisplayRotation {
                     UserHandle.USER_ALL);
             resolver.registerContentObserver(Settings.System.getUriFor(
                     Settings.System.USER_ROTATION), false, this,
+                    UserHandle.USER_ALL);
+            resolver.registerContentObserver(Settings.Secure.getUriFor(
+                    Settings.Secure.KEEP_UPRIGHT_PACKAGES), false, this,
                     UserHandle.USER_ALL);
             resolver.registerContentObserver(
                     Settings.Secure.getUriFor(Settings.Secure.CAMERA_AUTOROTATE), false, this,

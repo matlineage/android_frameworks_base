@@ -28,6 +28,8 @@ import android.os.Handler;
 import android.os.RemoteException;
 import android.os.UserHandle;
 import android.provider.Settings;
+import android.text.TextUtils;
+import android.util.ArraySet;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.IWindowManager;
@@ -35,6 +37,8 @@ import android.view.Surface;
 import android.view.WindowManagerGlobal;
 
 import com.android.internal.R;
+
+import java.util.Set;
 
 /**
  * Provides helper functions for configuring the display rotation policy.
@@ -228,6 +232,43 @@ public final class RotationPolicy {
         }
         Settings.System.putIntForUser(context.getContentResolver(),
                 Settings.System.ACCELEROMETER_ROTATION_ANGLES, angles, UserHandle.USER_CURRENT);
+    }
+
+    /**
+     * Gets the packages that stay upright when the screen may be turned upside down.
+     */
+    public static Set<String> getKeepUprightPackages(Context context) {
+        final Set<String> packages = new ArraySet<>();
+        final String value = Settings.Secure.getStringForUser(context.getContentResolver(),
+                Settings.Secure.KEEP_UPRIGHT_PACKAGES, UserHandle.USER_CURRENT);
+        if (value != null) {
+            for (String packageName : value.split(":")) {
+                if (!packageName.isEmpty()) {
+                    packages.add(packageName);
+                }
+            }
+            return packages;
+        }
+        final String[] components = context.getResources().getStringArray(
+                R.array.config_keepUprightComponents);
+        if (components != null) {
+            for (String component : components) {
+                // The others are single activities, which the user can't change
+                if (component.indexOf('/') < 0) {
+                    packages.add(component);
+                }
+            }
+        }
+        return packages;
+    }
+
+    /**
+     * Sets the packages that stay upright when the screen may be turned upside down.
+     */
+    public static void setKeepUprightPackages(Context context, Set<String> packages) {
+        Settings.Secure.putStringForUser(context.getContentResolver(),
+                Settings.Secure.KEEP_UPRIGHT_PACKAGES, TextUtils.join(":", packages),
+                UserHandle.USER_CURRENT);
     }
 
     public static boolean isCurrentRotationAllowed(Context context) {
