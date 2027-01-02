@@ -580,13 +580,14 @@ public class DisplayRotation {
                 // rotation update while the animation is running.
                 return false;
             }
+        }
 
-            if (shouldStayUprightForRecents()) {
-                // The same for a home screen that would be turned upside down. That isn't handled
-                // by the fixed rotation, because both orientations are portrait.
-                mLastOrientation = SCREEN_ORIENTATION_UNSET;
-                return false;
-            }
+        if (shouldStayUprightForRecents()) {
+            // The same for a home screen that would be turned upside down. That isn't handled by
+            // the fixed rotation, because both orientations are portrait. This also applies to
+            // forced updates, because resuming the home screen for recents forces one.
+            mLastOrientation = SCREEN_ORIENTATION_UNSET;
+            return false;
         }
 
         if (!mService.mDisplayEnabled) {
