@@ -151,7 +151,10 @@ constructor(
         )
     }
 
-    /** Counts the notifications behind each icon. [entries] is the list shown in the shade. */
+    /**
+     * Counts the notifications behind each icon. The groups in [entries] must still have all of
+     * their children, including those that won't be shown in the shade.
+     */
     fun updateNotificationCounts(entries: List<PipelineEntry>) {
         val newCounts = mutableMapOf<String, Int>()
         for (entry in entries) {

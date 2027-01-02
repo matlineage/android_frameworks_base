@@ -52,6 +52,10 @@ constructor(
 ) : Coordinator {
 
     override fun attach(pipeline: NotifPipeline) {
+        // Long groups lose the children that aren't shown in the final list, so count them earlier
+        pipeline.addOnBeforeFinalizeFilterListener { entries ->
+            iconManager.updateNotificationCounts(entries)
+        }
         pipeline.addOnAfterRenderListListener(::onAfterRenderList)
         groupExpansionManagerImpl.attach(pipeline)
     }
@@ -61,7 +65,6 @@ constructor(
             val notifStats = calculateNotifStats(entries)
             activeNotificationsInteractor.setNotifStats(notifStats)
             renderListInteractor.setRenderedList(entries)
-            iconManager.updateNotificationCounts(entries)
         }
 
     /**

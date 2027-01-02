@@ -38,6 +38,7 @@ import com.android.systemui.statusbar.notification.collection.PipelineEntry
 import com.android.systemui.statusbar.notification.collection.listbuilder.pluggable.NotifComparator
 import com.android.systemui.statusbar.notification.collection.listbuilder.NotifSection
 import com.android.systemui.statusbar.notification.collection.listbuilder.OnAfterRenderListListener
+import com.android.systemui.statusbar.notification.collection.listbuilder.OnBeforeFinalizeFilterListener
 import com.android.systemui.statusbar.notification.collection.listbuilder.pluggable.NotifSectioner
 import com.android.systemui.statusbar.notification.collection.render.GroupExpansionManagerImpl
 import com.android.systemui.statusbar.notification.data.model.NotifStats
@@ -65,6 +66,7 @@ class StackCoordinatorTest : SysuiTestCase() {
     private lateinit var entry: NotificationEntry
     private lateinit var coordinator: StackCoordinator
     private lateinit var afterRenderListListener: OnAfterRenderListListener
+    private lateinit var beforeFinalizeFilterListener: OnBeforeFinalizeFilterListener
     private lateinit var testUtil: TestUtil
 
     private val pipeline: NotifPipeline = mock()
@@ -121,6 +123,9 @@ class StackCoordinatorTest : SysuiTestCase() {
         afterRenderListListener = withArgCaptor {
             verify(pipeline).addOnAfterRenderListListener(capture())
         }
+        beforeFinalizeFilterListener = withArgCaptor {
+            verify(pipeline).addOnBeforeFinalizeFilterListener(capture())
+        }
     }
 
     @Test
@@ -131,7 +136,7 @@ class StackCoordinatorTest : SysuiTestCase() {
 
     @Test
     fun testUpdatesNotificationCounts() {
-        afterRenderListListener.onAfterRenderList(listOf(entry))
+        beforeFinalizeFilterListener.onBeforeFinalizeFilter(listOf(entry))
         verify(iconManager).updateNotificationCounts(eq(listOf(entry)))
     }
 
