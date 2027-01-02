@@ -225,6 +225,12 @@ public class DisplayRotation {
     /** Whether the last orientation came from an activity that is never shown upside down. */
     private boolean mLastKeptUpright;
 
+    /**
+     * Whether recents was opened from an activity that is never shown upside down, and the display
+     * may only be turned after that.
+     */
+    private boolean mStayUprightForRecents;
+
     @Surface.Rotation
     private final int mDefaultRotation;
 
@@ -498,6 +504,10 @@ public class DisplayRotation {
             return false;
         }
         mKeepUprightPackagesChanged = false;
+        if (mLastKeptUpright && !keptUpright
+                && mDisplayContent.mTransitionController.hasTransientLaunch(mDisplayContent)) {
+            mStayUprightForRecents = true;
+        }
         mLastKeptUpright = keptUpright;
         mLastOrientation = newOrientation;
         if (newOrientation != mCurrentAppOrientation) {
@@ -568,6 +578,13 @@ public class DisplayRotation {
                 // In order to ignore its requested orientation to avoid a sensor led rotation (e.g
                 // user rotating the device while the recents animation is running), we ignore
                 // rotation update while the animation is running.
+                return false;
+            }
+
+            if (shouldStayUprightForRecents()) {
+                // The same for a home screen that would be turned upside down. That isn't handled
+                // by the fixed rotation, because both orientations are portrait.
+                mLastOrientation = SCREEN_ORIENTATION_UNSET;
                 return false;
             }
         }
@@ -1178,6 +1195,27 @@ public class DisplayRotation {
         return source != null ? source.asActivityRecord() : null;
     }
 
+    private boolean shouldStayUprightForRecents() {
+        if (mStayUprightForRecents && mRotation == mPortraitRotation
+                && mDisplayContent.mTransitionController.hasTransientLaunch(mDisplayContent)
+                // If the screen is off or the device is going to sleep, then still allow to update.
+                && mService.mPolicy.okToAnimate(false /* ignoreScreenOn */)) {
+            return true;
+        }
+        mStayUprightForRecents = false;
+        return false;
+    }
+
+    /** Turns the display if that had to wait until recents was finished. */
+    void onTransitionFinished() {
+        if (mStayUprightForRecents && !shouldStayUprightForRecents()
+                && mDisplayContent.updateOrientation()
+                // A collecting transition applies the rotation itself
+                && !mDisplayContent.mTransitionController.isCollecting(mDisplayContent)) {
+            mDisplayContent.sendNewConfiguration();
+        }
+    }
+
     private boolean isKeptUpright(@Nullable ActivityRecord r) {
         if (r == null || r.mActivityComponent == null) {
             return false;
@@ -1747,7 +1785,8 @@ public class DisplayRotation {
         pw.println(" mUpsideDownRotation=" + Surface.rotationToString(mUpsideDownRotation));
 
         pw.print(prefix + "  mUserRotationAngles=" + mUserRotationAngles);
-        pw.println(" mLastKeptUpright=" + mLastKeptUpright);
+        pw.print(" mLastKeptUpright=" + mLastKeptUpright);
+        pw.println(" mStayUprightForRecents=" + mStayUprightForRecents);
         pw.println(prefix + "  mKeepUprightPackages=" + mKeepUprightPackages);
 
         pw.println(prefix + "  mSupportAutoRotation=" + mSupportAutoRotation);

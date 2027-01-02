@@ -1831,6 +1831,9 @@ class Transition implements BLASTSyncEngine.TransactionReadyListener {
         validateKeyguardOcclusion();
 
         mState = STATE_FINISHED;
+        for (int i = 0; i < mTargetDisplays.size(); ++i) {
+            mTargetDisplays.get(i).getDisplayRotation().onTransitionFinished();
+        }
         // Rotation change may be deferred while there is a display change transition, so check
         // again in case there is a new pending change.
         if (hasParticipatedDisplay && !mController.useShellTransitionsRotation()) {
