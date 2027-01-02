@@ -75,6 +75,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.PowerManagerInternal;
 import android.os.SystemClock;
+import android.os.UserHandle;
 import android.platform.test.annotations.EnableFlags;
 import android.platform.test.annotations.Presubmit;
 import android.platform.test.flag.junit.SetFlagsRule;
@@ -796,6 +797,71 @@ public class DisplayRotationTests {
 
         assertEquals(Surface.ROTATION_90, mTarget.rotationForOrientation(
                 SCREEN_ORIENTATION_UNSPECIFIED, Surface.ROTATION_0));
+    }
+
+    private void allowRotationAngles(int angles) {
+        Settings.System.putIntForUser(mMockResolver,
+                Settings.System.ACCELEROMETER_ROTATION_ANGLES, angles, UserHandle.USER_CURRENT);
+        mUserRotationObserver.onChange(false);
+    }
+
+    @Test
+    public void testFixedPortrait_upsideDownNotAllowed_staysUpright() throws Exception {
+        mBuilder.build();
+        configureDisplayRotation(SCREEN_ORIENTATION_PORTRAIT, false, false);
+        thawRotation();
+        enableOrientationSensor();
+
+        mOrientationSensorListener.onSensorChanged(createSensorEvent(Surface.ROTATION_180));
+
+        assertEquals(Surface.ROTATION_0, mTarget.rotationForOrientation(
+                SCREEN_ORIENTATION_PORTRAIT, Surface.ROTATION_0));
+        assertEquals(Surface.ROTATION_0, mTarget.rotationForOrientation(
+                SCREEN_ORIENTATION_NOSENSOR, Surface.ROTATION_0));
+    }
+
+    @Test
+    public void testFixedPortrait_upsideDownAllowed_followsSensor() throws Exception {
+        mBuilder.build();
+        configureDisplayRotation(SCREEN_ORIENTATION_PORTRAIT, false, false);
+        thawRotation();
+        enableOrientationSensor();
+        allowRotationAngles(1 | 2 | 4 | 8);
+
+        for (int orientation : new int[] {
+                SCREEN_ORIENTATION_PORTRAIT, SCREEN_ORIENTATION_NOSENSOR}) {
+            mOrientationSensorListener.onSensorChanged(createSensorEvent(Surface.ROTATION_180));
+            assertEquals(Surface.ROTATION_180, mTarget.rotationForOrientation(
+                    orientation, Surface.ROTATION_0));
+
+            // Keeps the last portrait rotation while held sideways
+            mOrientationSensorListener.onSensorChanged(createSensorEvent(Surface.ROTATION_90));
+            assertEquals(Surface.ROTATION_180, mTarget.rotationForOrientation(
+                    orientation, Surface.ROTATION_180));
+            assertEquals(Surface.ROTATION_0, mTarget.rotationForOrientation(
+                    orientation, Surface.ROTATION_0));
+            assertEquals(Surface.ROTATION_0, mTarget.rotationForOrientation(
+                    orientation, Surface.ROTATION_90));
+
+            mOrientationSensorListener.onSensorChanged(createSensorEvent(Surface.ROTATION_0));
+            assertEquals(Surface.ROTATION_0, mTarget.rotationForOrientation(
+                    orientation, Surface.ROTATION_180));
+        }
+    }
+
+    @Test
+    public void testFixedPortrait_upsideDownAllowed_rotationLocked() throws Exception {
+        mBuilder.build();
+        configureDisplayRotation(SCREEN_ORIENTATION_PORTRAIT, false, false);
+        allowRotationAngles(1 | 2 | 4 | 8);
+
+        freezeRotation(Surface.ROTATION_180);
+        assertEquals(Surface.ROTATION_180, mTarget.rotationForOrientation(
+                SCREEN_ORIENTATION_NOSENSOR, Surface.ROTATION_0));
+
+        freezeRotation(Surface.ROTATION_0);
+        assertEquals(Surface.ROTATION_0, mTarget.rotationForOrientation(
+                SCREEN_ORIENTATION_NOSENSOR, Surface.ROTATION_180));
     }
 
     @Test

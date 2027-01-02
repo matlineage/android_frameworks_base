@@ -213,6 +213,12 @@ public class DisplayRotation {
 
     private int mUserRotationAngles = -1;
 
+    /** Packages and activities that are never shown upside down. Loaded when first needed. */
+    private Set<String> mKeepUprightComponents;
+
+    /** Whether the last orientation came from an activity that is never shown upside down. */
+    private boolean mLastKeptUpright;
+
     @Surface.Rotation
     private final int mDefaultRotation;
 
@@ -480,9 +486,12 @@ public class DisplayRotation {
     }
 
     boolean updateOrientation(@ScreenOrientation int newOrientation, boolean forceUpdate) {
-        if (newOrientation == mLastOrientation && !forceUpdate) {
+        final boolean keptUpright = isKeptUpright(getOrientationSourceActivity());
+        if (newOrientation == mLastOrientation && keptUpright == mLastKeptUpright
+                && !forceUpdate) {
             return false;
         }
+        mLastKeptUpright = keptUpright;
         mLastOrientation = newOrientation;
         if (newOrientation != mCurrentAppOrientation) {
             mCurrentAppOrientation = newOrientation;
@@ -567,7 +576,8 @@ public class DisplayRotation {
         @ScreenOrientation
         final int lastOrientation = mLastOrientation;
         @Surface.Rotation
-        int rotation = rotationForOrientation(lastOrientation, oldRotation);
+        int rotation = rotationForOrientation(lastOrientation, oldRotation,
+                getOrientationSourceActivity());
 
         // Preserve locked user rotation across screen off/on and keyguard
         if (getEnableLockScreenRotation()
@@ -1129,6 +1139,81 @@ public class DisplayRotation {
     }
 
     /**
+     * Same as {@link #rotationForOrientation(int, int)}, but doesn't turn activities upside down
+     * that can't be used that way.
+     *
+     * @param r The activity that requests the orientation, if any.
+     */
+    @Surface.Rotation
+    int rotationForOrientation(@ScreenOrientation int orientation,
+            @Surface.Rotation int lastRotation, @Nullable ActivityRecord r) {
+        final int rotation = rotationForOrientation(orientation, lastRotation);
+        if (rotation != Surface.ROTATION_180 || mPortraitRotation != Surface.ROTATION_0
+                || !isDefaultDisplay || isFixedToUserRotation()) {
+            return rotation;
+        }
+        if (orientation == ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
+                || orientation == ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                || orientation == ActivityInfo.SCREEN_ORIENTATION_FULL_USER) {
+            // The activity asked for it
+            return rotation;
+        }
+        return isKeptUpright(r) ? mPortraitRotation : rotation;
+    }
+
+    @Nullable
+    private ActivityRecord getOrientationSourceActivity() {
+        final WindowContainer<?> source = mDisplayContent.getLastOrientationSource();
+        return source != null ? source.asActivityRecord() : null;
+    }
+
+    private boolean isKeptUpright(@Nullable ActivityRecord r) {
+        if (r == null || r.mActivityComponent == null) {
+            return false;
+        }
+        if (mKeepUprightComponents == null) {
+            final String[] components = mContext.getResources().getStringArray(
+                    R.array.config_keepUprightComponents);
+            mKeepUprightComponents = components != null
+                    ? new ArraySet<>(components) : new ArraySet<>();
+        }
+        return mKeepUprightComponents.contains(r.mActivityComponent.getPackageName())
+                || mKeepUprightComponents.contains(r.mActivityComponent.flattenToString());
+    }
+
+    /** Whether the user explicitly allowed the screen to be turned upside down. */
+    private boolean isUpsideDownAllowedByUser() {
+        return mUserRotationAngles >= 0
+                && RotationPolicy.isRotationAllowed(Surface.ROTATION_180, mDefaultRotation,
+                        mUserRotationAngles, false /* allowAllRotations */);
+    }
+
+    /**
+     * Lets windows that are always portrait, such as the home screen, the lock screen and many
+     * apps, be shown upside down as well if the user allowed that rotation.
+     *
+     * @return The upright or upside down rotation, or -1 if there is no preference.
+     */
+    private int getFixedPortraitRotation(@ScreenOrientation int orientation,
+            @Surface.Rotation int sensorRotation, @Surface.Rotation int lastRotation) {
+        if (orientation != ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                && orientation != ActivityInfo.SCREEN_ORIENTATION_NOSENSOR) {
+            return -1;
+        }
+        if (mPortraitRotation != Surface.ROTATION_0 || !isUpsideDownAllowedByUser()) {
+            return -1;
+        }
+        if (mUserRotationMode == WindowManagerPolicy.USER_ROTATION_LOCKED) {
+            return mUserRotation == mUpsideDownRotation ? mUpsideDownRotation : -1;
+        }
+        if (isAnyPortrait(sensorRotation)) {
+            return sensorRotation;
+        }
+        // Held sideways, don't flip
+        return isAnyPortrait(lastRotation) ? lastRotation : -1;
+    }
+
+    /**
      * Given an orientation constant, returns the appropriate surface rotation, taking into account
      * sensors, docking mode, rotation lock, and other factors.
      *
@@ -1273,8 +1358,10 @@ public class DisplayRotation {
             preferredRotation = mUserRotation;
         } else {
             // No overriding preference.
-            // We will do exactly what the application asked us to do.
-            preferredRotation = -1;
+            // We will do exactly what the application asked us to do, except that portrait may
+            // also be upside down if the user allowed it.
+            preferredRotation =
+                    getFixedPortraitRotation(orientation, sensorRotation, lastRotation);
         }
 
         switch (orientation) {
@@ -1614,6 +1701,9 @@ public class DisplayRotation {
         pw.println(" mSeascapeRotation=" + Surface.rotationToString(mSeascapeRotation));
         pw.print(prefix + "  mPortraitRotation=" + Surface.rotationToString(mPortraitRotation));
         pw.println(" mUpsideDownRotation=" + Surface.rotationToString(mUpsideDownRotation));
+
+        pw.print(prefix + "  mUserRotationAngles=" + mUserRotationAngles);
+        pw.println(" mLastKeptUpright=" + mLastKeptUpright);
 
         pw.println(prefix + "  mSupportAutoRotation=" + mSupportAutoRotation);
         if (mOrientationListener != null) {

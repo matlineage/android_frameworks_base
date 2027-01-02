@@ -588,6 +588,21 @@
          rotations as the default behavior. -->
     <bool name="config_allowAllRotations">false</bool>
 
+    <!-- Packages ("package") and activities ("package/full.class.Name") that are never shown upside
+         down, also if the user allowed the upside down rotation. Camera apps are fixed to portrait
+         and turn their own buttons and photos. The fingerprint screens need the finger at the
+         place where the sensor is when the device is held upright. -->
+    <string-array name="config_keepUprightComponents" translatable="false">
+        <item>org.lineageos.aperture</item>
+        <item>com.transsion.camera</item>
+        <item>com.android.settings/com.android.settings.biometrics.fingerprint.FingerprintSettings</item>
+        <item>com.android.settings/com.android.settings.biometrics.fingerprint.FingerprintEnrollFindSensor</item>
+        <item>com.android.settings/com.android.settings.biometrics.fingerprint.FingerprintEnrollEnrolling</item>
+        <item>com.android.settings/com.android.settings.biometrics.fingerprint.SetupFingerprintEnrollFindSensor</item>
+        <item>com.android.settings/com.android.settings.biometrics.fingerprint.SetupFingerprintEnrollEnrolling</item>
+        <item>com.android.settings/com.android.settings.biometrics.fingerprint2.ui.enrollment.activity.FingerprintEnrollmentV2Activity</item>
+    </string-array>
+
     <!-- If false and config_allowAllRotations is false, the screen will rotate to the natural
          orientation of the device when the auto-rotate policy is toggled. -->
     <bool name="config_useCurrentRotationOnRotationLockChange">false</bool>

@@ -2226,7 +2226,8 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
             return;
         }
         final int displayRotation = getRotation();
-        final int rotation = mDisplayRotation.rotationForOrientation(orientation, displayRotation);
+        final int rotation = mDisplayRotation.rotationForOrientation(orientation, displayRotation,
+                ar);
         final DisplayFrames rotatedFrames = ar.getFixedRotationTransformDisplayFrames();
         if (rotation == displayRotation && (rotatedFrames == null || (rotatedFrames.mWidth
                 == mDisplayFrames.mWidth && rotatedFrames.mHeight == mDisplayFrames.mHeight))) {
@@ -2279,7 +2280,7 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
         }
         final int currentRotation = getRotation();
         final int rotation = mDisplayRotation.rotationForOrientation(activityOrientation,
-                currentRotation);
+                currentRotation, r);
         if (rotation == currentRotation) {
             return ROTATION_UNDEFINED;
         }

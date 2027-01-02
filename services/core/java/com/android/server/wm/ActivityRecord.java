@@ -2443,7 +2443,7 @@ final class ActivityRecord extends WindowToken {
                         // This trampoline must be the same rotation.
                         && mDisplayContent.getDisplayRotation().rotationForOrientation(
                                 getOverrideOrientation(),
-                                mDisplayContent.getRotation()) == snapshot.getRotation()) {
+                                mDisplayContent.getRotation(), this) == snapshot.getRotation()) {
                     return STARTING_WINDOW_TYPE_SNAPSHOT;
                 }
                 // No usable snapshot. And a splash screen may also be weird because an existing
