@@ -18,7 +18,10 @@ package com.android.systemui.statusbar.policy;
 
 import static android.net.TetheringManager.TETHERING_WIFI;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.net.ConnectivityManager;
 import android.net.TetheringManager;
 import android.net.TetheringManager.TetheringRequest;
@@ -26,6 +29,7 @@ import android.net.wifi.WifiClient;
 import android.net.wifi.WifiManager;
 import android.os.Handler;
 import android.os.HandlerExecutor;
+import android.os.UserHandle;
 import android.os.UserManager;
 import android.util.Log;
 
@@ -42,6 +46,7 @@ import com.android.systemui.settings.UserTracker;
 import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.inject.Inject;
 
@@ -68,6 +73,8 @@ public class HotspotControllerImpl implements HotspotController, WifiManager.Sof
     private final boolean mIsTetheringSupportedConfig;
     private volatile boolean mHasTetherableWifiRegexs = true;
     private boolean mWaitingForTerminalState;
+    /** Whether the hotspot should be started once the user is unlocked. */
+    private final AtomicBoolean mWaitingForUnlock = new AtomicBoolean();
 
     private TetheringManager.TetheringEventCallback mTetheringCallback =
             new TetheringManager.TetheringEventCallback() {
@@ -137,6 +144,7 @@ public class HotspotControllerImpl implements HotspotController, WifiManager.Sof
         pw.print("  mHotspotState="); pw.println(stateToString(mHotspotState));
         pw.print("  mNumConnectedDevices="); pw.println(mNumConnectedDevices);
         pw.print("  mWaitingForTerminalState="); pw.println(mWaitingForTerminalState);
+        pw.print("  mWaitingForUnlock="); pw.println(mWaitingForUnlock.get());
     }
 
     private static String stateToString(int hotspotState) {
@@ -198,7 +206,8 @@ public class HotspotControllerImpl implements HotspotController, WifiManager.Sof
 
     @Override
     public boolean isHotspotTransient() {
-        return mWaitingForTerminalState || (mHotspotState == WifiManager.WIFI_AP_STATE_ENABLING);
+        return mWaitingForTerminalState || mWaitingForUnlock.get()
+                || (mHotspotState == WifiManager.WIFI_AP_STATE_ENABLING);
     }
 
     @Override
@@ -208,22 +217,63 @@ public class HotspotControllerImpl implements HotspotController, WifiManager.Sof
             return;
         }
         if (enabled) {
-            mWaitingForTerminalState = true;
-            if (DEBUG) Log.d(TAG, "Starting tethering");
-            mTetheringManager.startTethering(new TetheringRequest.Builder(
-                    TETHERING_WIFI).setShouldShowEntitlementUi(false).build(),
-                    ConcurrentUtils.DIRECT_EXECUTOR,
-                    new TetheringManager.StartTetheringCallback() {
-                        @Override
-                        public void onTetheringFailed(final int result) {
-                            if (DEBUG) Log.d(TAG, "onTetheringFailed");
-                            maybeResetSoftApState();
-                            fireHotspotChangedCallback();
-                        }
-                    });
+            startTetheringWhenUnlocked();
         } else {
+            mWaitingForUnlock.set(false);
             mTetheringManager.stopTethering(ConnectivityManager.TETHERING_WIFI);
         }
+    }
+
+    /**
+     * The hotspot settings are stored per user and can't be read before the first unlock after a
+     * restart. A hotspot that is started earlier gets a random name and password instead, and
+     * keeps them until it is restarted.
+     */
+    private void startTetheringWhenUnlocked() {
+        final int userId = mUserTracker.getUserId();
+        final UserManager userManager = UserManager.get(mContext);
+        if (userManager.isUserUnlocked(userId)) {
+            startTethering();
+            return;
+        }
+        if (!mWaitingForUnlock.compareAndSet(false, true)) {
+            return;
+        }
+        Log.i(TAG, "Starting the hotspot after the user is unlocked");
+        mContext.registerReceiverAsUser(new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                mContext.unregisterReceiver(this);
+                startTetheringAfterUnlock();
+            }
+        }, UserHandle.of(userId), new IntentFilter(Intent.ACTION_USER_UNLOCKED),
+                null /* broadcastPermission */, mMainHandler, Context.RECEIVER_NOT_EXPORTED);
+        if (userManager.isUserUnlocked(userId)) {
+            // Unlocked in the meantime, the broadcast may have been missed
+            startTetheringAfterUnlock();
+        }
+    }
+
+    private void startTetheringAfterUnlock() {
+        if (mWaitingForUnlock.compareAndSet(true, false)) {
+            startTethering();
+        }
+    }
+
+    private void startTethering() {
+        mWaitingForTerminalState = true;
+        if (DEBUG) Log.d(TAG, "Starting tethering");
+        mTetheringManager.startTethering(new TetheringRequest.Builder(
+                TETHERING_WIFI).setShouldShowEntitlementUi(false).build(),
+                ConcurrentUtils.DIRECT_EXECUTOR,
+                new TetheringManager.StartTetheringCallback() {
+                    @Override
+                    public void onTetheringFailed(final int result) {
+                        if (DEBUG) Log.d(TAG, "onTetheringFailed");
+                        maybeResetSoftApState();
+                        fireHotspotChangedCallback();
+                    }
+                });
     }
 
     @Override

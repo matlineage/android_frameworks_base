@@ -92,6 +92,7 @@ public class HotspotControllerImplTest extends SysuiTestCase {
         mContext.addMockSystemService(UserManager.class, mUserManager);
 
         when(mUserManager.isUserAdmin(anyInt())).thenReturn(true);
+        when(mUserManager.isUserUnlocked(anyInt())).thenReturn(true);
         when(mTetheringInterfaceRegexps.getTetherableWifiRegexs()).thenReturn(
                 Collections.singletonList("test"));
 
@@ -199,5 +200,24 @@ public class HotspotControllerImplTest extends SysuiTestCase {
 
         verifyNoMoreInteractions(mTetheringManager);
         assertFalse(controller.isHotspotSupported());
+    }
+
+    @Test
+    public void testStartsHotspotIfUnlocked() {
+        mController.setHotspotEnabled(true);
+
+        verify(mTetheringManager).startTethering(
+                any(TetheringManager.TetheringRequest.class), any(), any());
+    }
+
+    @Test
+    public void testDoesNotStartHotspotBeforeFirstUnlock() {
+        when(mUserManager.isUserUnlocked(anyInt())).thenReturn(false);
+
+        mController.setHotspotEnabled(true);
+
+        verify(mTetheringManager, never()).startTethering(
+                any(TetheringManager.TetheringRequest.class), any(), any());
+        assertTrue(mController.isHotspotTransient());
     }
 }
