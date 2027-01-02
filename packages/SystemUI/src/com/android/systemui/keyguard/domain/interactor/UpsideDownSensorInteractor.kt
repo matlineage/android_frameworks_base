@@ -30,7 +30,8 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Tells where the under-display fingerprint sensor is when the screen is turned upside down. It is
- * then at the top of the screen, where the lock screen normally has its clock.
+ * then at the top of the screen, where the lock screen normally has its clock. The camera is then at
+ * the bottom.
  */
 @SysUISingleton
 class UpsideDownSensorInteractor
@@ -59,5 +60,18 @@ constructor(
         val bottom = displayInfo.logicalHeight - (location.centerY - location.radius)
         // Nothing has to make place for a sensor that is in the lower half
         return if (bottom < displayInfo.logicalHeight / 2f) bottom.toInt() else 0
+    }
+
+    /**
+     * The height in pixels that the camera covers at the bottom of the screen if the screen is
+     * upside down, otherwise 0.
+     */
+    fun getCameraHeightAtBottom(): Int {
+        val displayInfo = DisplayInfo()
+        if (!context.display.getDisplayInfo(displayInfo)) return 0
+        if (displayInfo.rotation != Surface.ROTATION_180) return 0
+        // The cutout is always reported as if the camera was still at the top, see
+        // DisplayCutout.getRotated()
+        return displayInfo.displayCutout?.safeInsetTop ?: 0
     }
 }

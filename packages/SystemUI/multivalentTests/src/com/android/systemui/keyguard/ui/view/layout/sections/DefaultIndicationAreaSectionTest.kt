@@ -24,6 +24,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.systemui.Flags as AConfigFlags
 import com.android.systemui.SysuiTestCase
+import com.android.systemui.keyguard.domain.interactor.UpsideDownSensorInteractor
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardIndicationAreaViewModel
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.KeyguardIndicationController
@@ -33,6 +34,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
+import org.mockito.kotlin.whenever
 
 @RunWith(AndroidJUnit4::class)
 @SmallTest
@@ -40,6 +42,7 @@ class DefaultIndicationAreaSectionTest : SysuiTestCase() {
 
     @Mock private lateinit var keyguardIndicationAreaViewModel: KeyguardIndicationAreaViewModel
     @Mock private lateinit var indicationController: KeyguardIndicationController
+    @Mock private lateinit var upsideDownSensorInteractor: UpsideDownSensorInteractor
 
     private lateinit var underTest: DefaultIndicationAreaSection
 
@@ -51,6 +54,7 @@ class DefaultIndicationAreaSectionTest : SysuiTestCase() {
                 context,
                 keyguardIndicationAreaViewModel,
                 indicationController,
+                upsideDownSensorInteractor,
             )
     }
 
@@ -73,5 +77,17 @@ class DefaultIndicationAreaSectionTest : SysuiTestCase() {
         assertThat(constraint.layout.endToEnd).isEqualTo(ConstraintSet.PARENT_ID)
         assertThat(constraint.layout.mWidth).isEqualTo(ViewGroup.LayoutParams.MATCH_PARENT)
         assertThat(constraint.layout.mHeight).isEqualTo(ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    @Test
+    fun applyConstraints_upsideDown_staysAboveCamera() {
+        whenever(upsideDownSensorInteractor.getCameraHeightAtBottom()).thenReturn(120)
+        val cs = ConstraintSet()
+        underTest.applyConstraints(cs)
+
+        val margin =
+            context.resources.getDimensionPixelSize(R.dimen.keyguard_indication_margin_bottom)
+        assertThat(cs.getConstraint(R.id.keyguard_indication_area).layout.bottomMargin)
+            .isEqualTo(margin + 120)
     }
 }

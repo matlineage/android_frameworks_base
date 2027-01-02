@@ -21,6 +21,7 @@ import android.content.Context
 import android.view.ViewGroup
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.constraintlayout.widget.ConstraintSet
+import com.android.systemui.keyguard.domain.interactor.UpsideDownSensorInteractor
 import com.android.systemui.keyguard.shared.model.KeyguardSection
 import com.android.systemui.keyguard.ui.binder.KeyguardIndicationAreaBinder
 import com.android.systemui.keyguard.ui.view.KeyguardIndicationArea
@@ -37,6 +38,7 @@ constructor(
     @ShadeDisplayAware private val context: Context,
     private val keyguardIndicationAreaViewModel: KeyguardIndicationAreaViewModel,
     private val indicationController: KeyguardIndicationController,
+    private val upsideDownSensorInteractor: UpsideDownSensorInteractor,
 ) : KeyguardSection() {
     private val indicationAreaViewId = R.id.keyguard_indication_area
     private var indicationAreaHandle: DisposableHandle? = null
@@ -64,7 +66,8 @@ constructor(
                 ConstraintSet.BOTTOM,
                 ConstraintSet.PARENT_ID,
                 ConstraintSet.BOTTOM,
-                context.resources.getDimensionPixelSize(R.dimen.keyguard_indication_margin_bottom)
+                context.resources.getDimensionPixelSize(R.dimen.keyguard_indication_margin_bottom) +
+                    upsideDownSensorInteractor.getCameraHeightAtBottom(),
             )
             connect(
                 indicationAreaViewId,
