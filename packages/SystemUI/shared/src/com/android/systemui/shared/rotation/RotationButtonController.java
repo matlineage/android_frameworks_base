@@ -711,7 +711,9 @@ public class RotationButtonController {
         }
         // Only override user prefs when returning to the natural rotation (normally portrait).
         // Don't let apps that force landscape or 180 alter user lock.
-        return rotation == RotationPolicy.getNaturalRotation();
+        // An app that always stays upright must not end the upside down lock either.
+        return rotation == RotationPolicy.getNaturalRotation()
+                && !RotationPolicy.isLockedUpsideDown(mContext);
     }
 
     private void rescheduleRotationTimeout(final boolean reasonHover) {

@@ -1468,7 +1468,28 @@ public class DisplayRotation {
         return rotation == mPortraitRotation || rotation == mUpsideDownRotation;
     }
 
+    /** Whether the user can choose between upright and upside down for the current app. */
+    private boolean isUpsideDownChoicePossible() {
+        if (mPortraitRotation != Surface.ROTATION_0 || !isUpsideDownAllowedByUser()) {
+            return false;
+        }
+        switch (mCurrentAppOrientation) {
+            case ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:
+            case ActivityInfo.SCREEN_ORIENTATION_NOSENSOR:
+            case ActivityInfo.SCREEN_ORIENTATION_FULL_USER:
+            case ActivityInfo.SCREEN_ORIENTATION_USER:
+            case ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED:
+            case ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT:
+                return true;
+        }
+        return false;
+    }
+
     private boolean isValidRotationChoice(final int preferredRotation) {
+        if (isAnyPortrait(preferredRotation) && isUpsideDownChoicePossible()) {
+            return preferredRotation != mUpsideDownRotation || !mLastKeptUpright;
+        }
+
         // Determine if the given app orientation is compatible with the provided rotation choice.
         switch (mCurrentAppOrientation) {
             case ActivityInfo.SCREEN_ORIENTATION_FULL_USER:
@@ -1561,6 +1582,10 @@ public class DisplayRotation {
 
         } else if (!mSupportAutoRotation) {
             return false;
+        }
+
+        if (isUpsideDownChoicePossible()) {
+            return true;
         }
 
         // Ensure that some rotation choice is possible for the given orientation.

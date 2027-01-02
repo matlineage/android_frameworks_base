@@ -235,6 +235,16 @@ public final class RotationPolicy {
     }
 
     /**
+     * Returns true if the user locked the rotation while the screen was upside down.
+     */
+    public static boolean isLockedUpsideDown(Context context) {
+        return isRotationLocked(context) && isUpsideDownAllowed(context)
+                && Settings.System.getIntForUser(context.getContentResolver(),
+                        Settings.System.USER_ROTATION, Surface.ROTATION_0,
+                        UserHandle.USER_CURRENT) == Surface.ROTATION_180;
+    }
+
+    /**
      * Gets the packages that stay upright when the screen may be turned upside down.
      */
     public static Set<String> getKeepUprightPackages(Context context) {
