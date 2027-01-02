@@ -27,6 +27,7 @@ import android.view.WindowInsets
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.constraintlayout.helper.widget.Flow
+import androidx.constraintlayout.widget.Barrier
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.constraintlayout.widget.ConstraintSet
 import androidx.lifecycle.lifecycleScope
@@ -40,6 +41,7 @@ import com.android.systemui.biometrics.ui.isLarge
 import com.android.systemui.biometrics.ui.isLeft
 import com.android.systemui.biometrics.ui.isMedium
 import com.android.systemui.biometrics.ui.isSmall
+import com.android.systemui.biometrics.ui.isTop
 import com.android.systemui.biometrics.ui.viewmodel.PromptViewModel
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.res.R
@@ -396,6 +398,25 @@ object BiometricViewSizeBinder {
                                 ConstraintSet.TOP,
                             )
                         }
+                    }
+
+                    // Upside down the sensor is at the top of the screen. Keep the prompt at the
+                    // bottom, below the icon, and the indicator text inside of the prompt.
+                    if (currentState.position.isTop && showIcon) {
+                        nextConstraintSet.createBarrier(
+                            R.id.scrollBarrier,
+                            Barrier.TOP,
+                            0,
+                            R.id.indicator,
+                            R.id.button_bar,
+                        )
+                        nextConstraintSet.connect(
+                            R.id.scrollView,
+                            ConstraintSet.TOP,
+                            R.id.biometric_icon,
+                            ConstraintSet.BOTTOM,
+                        )
+                        nextConstraintSet.setVerticalBias(R.id.indicator, 1f)
                     }
 
                     // Handle landscape flip logic

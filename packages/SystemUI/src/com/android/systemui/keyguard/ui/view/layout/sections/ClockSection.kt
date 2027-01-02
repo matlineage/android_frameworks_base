@@ -201,7 +201,9 @@ constructor(
             connect(
                 ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE,
                 BOTTOM,
-                R.id.device_entry_icon_view,
+                // Upside down the sensor is above the clock
+                if (keyguardClockViewModel.isSensorAtTop) R.id.keyguard_indication_area
+                else R.id.device_entry_icon_view,
                 TOP,
             )
             val largeClockTopMargin =

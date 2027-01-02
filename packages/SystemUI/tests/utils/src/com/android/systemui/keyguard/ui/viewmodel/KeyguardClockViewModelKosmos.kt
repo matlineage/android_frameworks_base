@@ -21,6 +21,7 @@ import android.content.res.mainResources
 import com.android.systemui.common.ui.domain.interactor.configurationInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardClockInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardClockInteractorWithImpl
+import com.android.systemui.keyguard.domain.interactor.upsideDownSensorInteractor
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.applicationCoroutineScope
 import com.android.systemui.kosmos.backgroundScope
@@ -45,6 +46,7 @@ val Kosmos.keyguardClockViewModel by
             resources = mainResources,
             smallClockLogBuffer = logcatLogBuffer(name = "KeyguardSmallClockViewModel"),
             largeClockLogBuffer = logcatLogBuffer(name = "KeyguardLargeClockViewModel"),
+            upsideDownSensorInteractor = upsideDownSensorInteractor,
         )
     }
 
@@ -63,5 +65,6 @@ val Kosmos.keyguardClockViewModelWithImpl by
             resources = mainResources,
             smallClockLogBuffer = logcatLogBuffer(name = "KeyguardSmallClockViewModel"),
             largeClockLogBuffer = logcatLogBuffer(name = "KeyguardLargeClockViewModel"),
+            upsideDownSensorInteractor = upsideDownSensorInteractor,
         )
     }

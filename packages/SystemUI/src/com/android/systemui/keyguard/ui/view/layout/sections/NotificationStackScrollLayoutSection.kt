@@ -25,6 +25,7 @@ import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.constraintlayout.widget.ConstraintSet
 import androidx.constraintlayout.widget.ConstraintSet.BOTTOM
 import androidx.constraintlayout.widget.ConstraintSet.TOP
+import com.android.systemui.keyguard.domain.interactor.UpsideDownSensorInteractor
 import com.android.systemui.keyguard.shared.model.KeyguardSection
 import com.android.systemui.res.R
 import com.android.systemui.shade.NotificationPanelView
@@ -40,13 +41,15 @@ constructor(
     private val sharedNotificationContainer: SharedNotificationContainer,
     private val sharedNotificationContainerViewModel: SharedNotificationContainerViewModel,
     private val sharedNotificationContainerBinder: SharedNotificationContainerBinder,
+    private val upsideDownSensorInteractor: UpsideDownSensorInteractor,
 ) : KeyguardSection() {
     private val placeHolderId = R.id.nssl_placeholder
     private var disposableHandle: DisposableHandle? = null
 
     /**
      * Align the notification placeholder bottom to the top of either the lock icon or the ambient
-     * indication area, whichever is higher.
+     * indication area, whichever is higher. If the screen is upside down the icon is above the
+     * notifications, then they can use the space down to the indication area.
      */
     protected fun addNotificationPlaceholderBarrier(constraintSet: ConstraintSet) {
         constraintSet.apply {
@@ -54,7 +57,11 @@ constructor(
                 R.id.nssl_placeholder_barrier_bottom,
                 Barrier.TOP,
                 0,
-                *intArrayOf(R.id.device_entry_icon_view, R.id.ambient_indication_container),
+                *intArrayOf(
+                    if (upsideDownSensorInteractor.isSensorAtTop()) R.id.keyguard_indication_area
+                    else R.id.device_entry_icon_view,
+                    R.id.ambient_indication_container,
+                ),
             )
             connect(placeHolderId, BOTTOM, R.id.nssl_placeholder_barrier_bottom, TOP)
         }

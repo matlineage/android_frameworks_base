@@ -28,6 +28,7 @@ import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.keyguard.domain.interactor.KeyguardClockInteractor
+import com.android.systemui.keyguard.domain.interactor.UpsideDownSensorInteractor
 import com.android.systemui.keyguard.shared.model.ClockSize
 import com.android.systemui.log.LogBuffer
 import com.android.systemui.log.core.LogLevel
@@ -43,6 +44,7 @@ import com.android.systemui.statusbar.notification.icon.ui.viewmodel.Notificatio
 import com.android.systemui.statusbar.policy.domain.interactor.ZenModeInteractor
 import com.android.systemui.statusbar.ui.SystemBarUtilsProxy
 import javax.inject.Inject
+import kotlin.math.max
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -68,6 +70,7 @@ constructor(
     @Main private val resources: Resources,
     @KeyguardSmallClockLog private val smallClockLogBuffer: LogBuffer,
     @KeyguardLargeClockLog private val largeClockLogBuffer: LogBuffer,
+    private val upsideDownSensorInteractor: UpsideDownSensorInteractor,
 ) {
     var burnInLayer: Layer? = null
 
@@ -163,8 +166,24 @@ constructor(
                 initialValue = false,
             )
 
+    /** Whether the fingerprint sensor is above the clock because the screen is upside down. */
+    val isSensorAtTop: Boolean
+        get() = upsideDownSensorInteractor.isSensorAtTop()
+
+    /** The space that the clock has to leave free for a fingerprint sensor above it. */
+    private fun getSensorTopMargin(): Int {
+        val sensorBottom = upsideDownSensorInteractor.getSensorBottom()
+        if (sensorBottom <= 0) return 0
+        return sensorBottom +
+            context.resources.getDimensionPixelSize(SysuiR.dimen.keyguard_clock_top_margin)
+    }
+
     /** Calculates the top margin for the small clock. */
     fun getSmallClockTopMargin(): Int {
+        return max(getDefaultSmallClockTopMargin(), getSensorTopMargin())
+    }
+
+    private fun getDefaultSmallClockTopMargin(): Int {
         return ClockPreviewConfig(
                 isFullWidthShade = shadeModeInteractor.isFullWidthShade.value,
                 isSceneContainerFlagEnabled = SceneContainerFlag.isEnabled,
@@ -187,14 +206,18 @@ constructor(
         combine(
             configurationInteractor.onAnyConfigurationChange,
             shadeModeInteractor.isFullWidthShade,
-        ) { _, _ ->
+            upsideDownSensorInteractor.rotation,
+        ) { _, _, _ ->
             getSmallClockTopMargin()
         }
 
     /** Calculates the top margin for the large clock. */
     fun getLargeClockTopMargin(): Int {
-        return systemBarUtils.getStatusBarHeight() / 2 +
-            resources.getDimensionPixelSize(clocksR.dimen.keyguard_smartspace_top_offset)
+        return max(
+            systemBarUtils.getStatusBarHeight() / 2 +
+                resources.getDimensionPixelSize(clocksR.dimen.keyguard_smartspace_top_offset),
+            getSensorTopMargin(),
+        )
     }
 
     val largeClockTextSize: Flow<Int> =

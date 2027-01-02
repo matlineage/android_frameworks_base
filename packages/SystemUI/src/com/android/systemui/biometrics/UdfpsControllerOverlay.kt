@@ -441,6 +441,11 @@ constructor(
             return true
         }
 
+        // Upside down the overlay keeps its size, so there is nothing to avoid.
+        if (overlayParams.rotation == Surface.ROTATION_180) {
+            return true
+        }
+
         // The keyguard can rotate too; keep its touch overlay aligned with the display.
         // Avoid changing orientation during the transition to sleep.
         return !keyguardUpdateMonitor.isGoingToSleep

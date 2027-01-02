@@ -18,6 +18,7 @@ package com.android.systemui.keyguard.ui.viewmodel
 
 import android.content.Context
 import android.graphics.Rect
+import android.util.RotationUtils
 import com.android.settingslib.Utils
 import com.android.systemui.accessibility.domain.interactor.AccessibilityInteractor
 import com.android.systemui.biometrics.domain.interactor.FingerprintPropertyInteractor
@@ -66,11 +67,21 @@ constructor(
      * - device's current orientation
      */
     val udfpsSensorBounds: Flow<Rect> =
-        udfpsOverlayInteractor.udfpsOverlayParams.map { it.sensorBounds }.distinctUntilChanged()
+        udfpsOverlayInteractor.udfpsOverlayParams
+            .map { params ->
+                Rect(params.sensorBounds).also {
+                    RotationUtils.rotateBounds(
+                        it,
+                        params.naturalDisplayWidth,
+                        params.naturalDisplayHeight,
+                        params.rotation,
+                    )
+                }
+            }
+            .distinctUntilChanged()
 
     /**
-     * UDFPS icon location in pixels for the current display and screen resolution, in natural
-     * orientation.
+     * UDFPS icon location in pixels for the current display, screen resolution and orientation.
      */
     val iconLocation: Flow<IconLocation> =
         isSupported.flatMapLatest { supportsUI ->
