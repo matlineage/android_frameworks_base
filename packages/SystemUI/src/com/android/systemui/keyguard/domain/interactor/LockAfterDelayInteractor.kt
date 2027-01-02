@@ -259,7 +259,7 @@ constructor(
                 secureSettingsRepository
                     .getInt(
                         Settings.Secure.LOCK_SCREEN_LOCK_AFTER_TIMEOUT,
-                        KEYGUARD_LOCK_AFTER_DELAY_DEFAULT,
+                        LOCK_AFTER_TIMEOUT_SETTING_DEFAULT,
                     )
                     .toLong()
             } else {
@@ -339,6 +339,8 @@ constructor(
         private const val SEQ_EXTRA_KEY = "count"
 
         private const val KEYGUARD_LOCK_AFTER_DELAY_DEFAULT = 5000
+        /** Lock immediately if the user didn't choose a delay, see KeyguardViewMediator. */
+        private const val LOCK_AFTER_TIMEOUT_SETTING_DEFAULT = 0
         private const val KEYGUARD_DISPLAY_TIMEOUT_DELAY_DEFAULT = 30000
     }
 }

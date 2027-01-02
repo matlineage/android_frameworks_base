@@ -334,6 +334,14 @@ public class KeyguardViewMediator implements CoreStartable,
     public static final int KEYGUARD_LOCK_AFTER_DELAY_DEFAULT = 5000;
 
     /**
+     * Value of {@link android.provider.Settings.Secure#LOCK_SCREEN_LOCK_AFTER_TIMEOUT} if the user
+     * didn't choose one: lock immediately. Keep in sync with LockAfterDelayInteractor and the
+     * Settings app.
+     */
+    @VisibleForTesting
+    static final int LOCK_AFTER_TIMEOUT_SETTING_DEFAULT = 0;
+
+    /**
      * How long we'll wait for the {@link ViewMediatorCallback#keyguardDoneDrawing()}
      * callback before unblocking a call to {@link #setKeyguardEnabled(boolean)}
      * that is re-enabling the keyguard.
@@ -2094,7 +2102,7 @@ public class KeyguardViewMediator implements CoreStartable,
 
         // From SecuritySettings
         long lockAfterTimeout = mSecureSettings.getIntForUser(LOCK_SCREEN_LOCK_AFTER_TIMEOUT,
-                KEYGUARD_LOCK_AFTER_DELAY_DEFAULT,
+                LOCK_AFTER_TIMEOUT_SETTING_DEFAULT,
                 userId);
 
         // Swipe setting provides no ability to change the lock timeout. Ignore any prior value
